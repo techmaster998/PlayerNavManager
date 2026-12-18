@@ -1,0 +1,51 @@
+using PlayerNavManager.Services;
+namespace PlayerNavManager.Forms;
+internal sealed class MainForm : Form
+{
+    private readonly ComboBox paths = new() { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDown };
+    private readonly TextBox details = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical };
+    public MainForm()
+    {
+        Text = "PlayerNav Manager v0.1.0";
+        StartPosition = FormStartPosition.CenterScreen;
+        ClientSize = new Size(760, 380);
+        MinimumSize = new Size(560, 320);
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 1, RowCount = 5 };
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
+        layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+        layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+        layout.Controls.Add(new Label { Text = "PlayerNav Manager | Development utility", Dock = DockStyle.Fill, Font = new Font(Font, FontStyle.Bold) }, 0, 0);
+        layout.Controls.Add(new Label { Text = "PlayerNav installation directory", Dock = DockStyle.Fill }, 0, 1);
+        var live = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Windower4", "addons", "PlayerNav");
+        var test = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "PlayerNav-Test", "PlayerNav");
+        paths.Items.AddRange(new object[] { live, test });
+        paths.Text = Directory.Exists(live) ? live : test;
+        layout.Controls.Add(paths, 0, 2);
+        var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill };
+        var refresh = new Button { Text = "Refresh status", AutoSize = true };
+        var browse = new Button { Text = "Browse...", AutoSize = true };
+        refresh.Click += (_, _) => RefreshStatus();
+        browse.Click += (_, _) =>
+        {
+            using var dialog = new FolderBrowserDialog { Description = "Select the PlayerNav addon directory" };
+            if (dialog.ShowDialog(this) == DialogResult.OK) { paths.Text = dialog.SelectedPath; RefreshStatus(); }
+        };
+        buttons.Controls.AddRange(new Control[] { refresh, browse });
+        layout.Controls.Add(buttons, 0, 3);
+        layout.Controls.Add(details, 0, 4);
+        Controls.Add(layout);
+        paths.SelectionChangeCommitted += (_, _) => RefreshStatus();
+        RefreshStatus();
+    }
+    private void RefreshStatus()
+    {
+        try
+        {
+            var i = InstallationService.Inspect(paths.Text);
+            details.Text = $"Directory: {i.Path}\r\nInstalled: {i.Installed}\r\nVersion: {i.Version}\r\nCommit: {i.Commit}\r\nRollback present: {i.Rollback}\r\n\r\n{i.Note}\r\nNo files modified.";
+        }
+        catch (Exception ex) { details.Text = "Inspection failed: " + ex.Message; }
+    }
+}
