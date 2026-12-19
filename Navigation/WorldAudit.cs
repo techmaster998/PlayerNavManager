@@ -31,6 +31,8 @@ internal static class WorldAudit
         writer.WriteLine("zone\tedge\tkind\tstatus\tx\ty\testimated_z\tmesh_z\tdelta\tregions");
         using var suggestions=new StreamWriter(report+".candidates.tsv");
         suggestions.WriteLine("zone\tedge\tkind\tmethod\tx\ty\tz\tregion");
+        using var index=new StreamWriter(report+".index.tsv");
+        index.WriteLine("PNWORLD1");
         int count=0,passed=0;
         foreach(int z in gates.SelectMany(g=>new[]{g.From,g.To}).Distinct().Order())
         {
@@ -81,7 +83,10 @@ internal static class WorldAudit
                 Check(g,true,reverse?.Local);
             }
             foreach(var a in entries) foreach(var b in exits)
+            {
+                if(a.Regions.Intersect(b.Regions).Any()) index.WriteLine($"{z}\tc{a.Id}\tc{b.Id}");
                 writer.WriteLine($"{z}\t{a.Id}>{b.Id}\tpair\t{(a.Regions.Intersect(b.Regions).Any()?"CONNECTED":"REJECTED")}\t\t\t\t\t\t");
+            }
         }
         return $"{passed} / {count} catalog endpoints passed exact-floor checks. Report: {report}";
     }
