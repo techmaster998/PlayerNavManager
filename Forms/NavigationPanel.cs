@@ -134,7 +134,8 @@ internal sealed class NavigationPanel : UserControl
             if(dialog.ShowDialog(this)==DialogResult.OK) await LoadMap(dialog.FileName);
         };
         demo.Click+=async (_,_)=>await LoadMap(null);
-        bake.Click+=async (_,_)=>await LoadMap(null,source);
+        orbit.Checked=true;
+        bake.Click+=async (_,_)=>await LoadMap(opened,source);
         save.Click+=(_,_)=>Export();
         Load+=async (_,_)=>{if(surface==null) await LoadMap(null);};
     }
@@ -169,20 +170,21 @@ internal sealed class NavigationPanel : UserControl
             {
                 Source? input;
                 Surface output;
+                string? note=null;
                 if(file!=null && Path.GetExtension(file).Equals(".pnav",StringComparison.OrdinalIgnoreCase))
                 {
                     using var stream=File.OpenRead(file);
                     input=null;output=Cache.Read(stream);
                 }
+                else if(file!=null) (input,output,note)=PreviewCache.Open(file,config,existing!=null);
                 else
                 {
-                    input=existing??(file==null?Source.Demo():Source.Load(file));
+                    input=existing??Source.Demo();
                     output=Baker.Build(input,config);
                 }
                 using var measure=new MemoryStream();
                 Cache.Write(measure,output);
                 byte[]? ids=null;
-                string? note=null;
                 if(input==null && file!=null && File.Exists(file+".maps"))
                 {
                     try { ids=MapChoice.Read(file+".maps",measure,output.Polygons.Length); }

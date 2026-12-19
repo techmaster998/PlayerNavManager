@@ -2,6 +2,8 @@ using PlayerNavManager.Navigation;
 using System.Numerics;
 
 FolderChecks.Run();
+PreviewChecks.Run(null);
+if(args is ["--preview",var objPath]) { PreviewChecks.Run(objPath);return; }
 BatchChecks.Run(args);
 var levels=new Surface([new(0,0,0),new(10,0,0),new(0,10,0),
     new(0,0,6),new(10,0,6),new(0,10,6)],

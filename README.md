@@ -1,4 +1,4 @@
-# PlayerNavManager 0.3.1
+# PlayerNavManager 0.3.2
 
 Private offline WinForms navigation prototype. Installation checks are read-only. Folder preferences are local to your Windows account.
 
@@ -18,6 +18,19 @@ fall back to the normal file dialog. Preferences live in
 Export still prompts for a filename. Known zones default to filenames such as `Northern San d'Oria - 231.pnav`.
 Batch skips both existing named and numeric exports. To migrate an older file,
 open it and export under the suggested name. The named file takes precedence.
+
+## Reopening a zone
+
+Navigation starts in 3D orbit with Relief on. Uncheck 3D orbit for a top-down view.
+Opening an OBJ once stores the parsed geometry and baked mesh under
+`%LOCALAPPDATA%\PlayerNavManager\PreviewCache`. Reopening it shows
+**Loaded from cache** when the file contents, build and settings match.
+Solid OBJ and wireframe remain available. **Bake again** rereads the OBJ
+and refreshes the cache. A missing or damaged entry triggers a fresh bake.
+
+The cache keeps about 512 MiB of recent previews. Close Manager and delete
+the PreviewCache folder to reclaim space. Batch baking and PNAV exports
+are independent. Open an exported PNAV directly for a floor-only preview.
 
 ## 3D and multiple maps
 
