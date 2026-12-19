@@ -1,7 +1,10 @@
 # PlayerNavManager 0.2.3
 
 Private offline WinForms navigation prototype. The Installation tab remains read-only.
-Requires .NET 11 SDK on Windows and NuGet access on first restore for DotRecast.Recast 2026.3.1.
+
+Close the Manager before pulling `Feature-Testing` in GitHub Desktop. Open the repository folder and double-click `PlayerNavManager.exe`. This Windows x64 build uses the installed .NET 11 Desktop Runtime and includes DotRecast. No terminal or build step is needed.
+
+Building from source requires the .NET 11 SDK on Windows and NuGet access on first restore for DotRecast.Recast 2026.3.1.
 Run from this repository with `dotnet run --project PlayerNavManager.csproj`.
 
 ## First test
@@ -39,7 +42,10 @@ to check connectivity at two in-game positions. This does not simulate live coll
 
 ## Windows x64
 
-Extract the portable build and double-click PlayerNavManager.exe.
+To refresh the repository executable, publish from a clean checkout and copy only the resulting EXE to the repository root before committing the matching source and binary.
+
+`dotnet publish PlayerNavManager.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true`
+
 To rebuild the standalone app from source use
 `dotnet publish PlayerNavManager.csproj -c Release -r win-x64 --self-contained true -p:PublishSingleFile=true -p:IncludeNativeLibrariesForSelfExtract=true`.
 
