@@ -70,12 +70,25 @@ internal static class Baker
         var input = legacyProvider ? new RcSampleInputGeomProvider(compact,faces) : null;
         var (lo,hi)=input==null ? DirectRecast.Bounds(compact) : (input.GetMeshBoundsMin(),input.GetMeshBoundsMax());
         probe?.Mark("INPUT_PROVIDER",FormattableString.Invariant($"width={hi.X-lo.X}; depth={hi.Z-lo.Z}; height={hi.Y-lo.Y}; compact_vertices={compact.Length/3}; provider={(legacyProvider?"legacy":"direct")}"));
-        var (cell,vertical)=Resolution(hi.X-lo.X,hi.Z-lo.Z,hi.Y-lo.Y,s.Cell);
-        var cfg = new RcConfig(RcPartition.WATERSHED,cell,vertical,s.Slope,s.Height,s.Radius,s.Climb,
-            4,12,12,1.1f,6,6,1,true,true,true,new RcAreaModification(1),s.Detail);
-        probe?.Mark("CONFIG",FormattableString.Invariant($"cell={cell}; vertical={vertical}; grid_x={Math.Ceiling((hi.X-lo.X)/cell)}; grid_y={Math.Ceiling((hi.Z-lo.Z)/cell)}; detail={s.Detail}"));
-        var builderConfig=new RcBuilderConfig(cfg,lo,hi);
-        var result = input==null ? DirectRecast.Build(compact,faces,builderConfig) : new RcBuilder().Build(input,builderConfig,false);
+        float cell,vertical;
+        RcBuilderResult result;
+        try
+        {
+            (cell,vertical)=Resolution(hi.X-lo.X,hi.Z-lo.Z,hi.Y-lo.Y,s.Cell);
+            var cfg = new RcConfig(RcPartition.WATERSHED,cell,vertical,s.Slope,s.Height,s.Radius,s.Climb,
+                4,12,12,1.1f,6,6,1,true,true,true,new RcAreaModification(1),s.Detail);
+            probe?.Mark("CONFIG",FormattableString.Invariant($"cell={cell}; vertical={vertical}; grid_x={Math.Ceiling((hi.X-lo.X)/cell)}; grid_y={Math.Ceiling((hi.Z-lo.Z)/cell)}; detail={s.Detail}"));
+            var builderConfig=new RcBuilderConfig(cfg,lo,hi);
+            result = input==null ? DirectRecast.Build(compact,faces,builderConfig) : new RcBuilder().Build(input,builderConfig,false);
+        }
+        catch(Exception ex) when(probe!=null && (ex is InvalidDataException ||
+            ex.Message.Contains("Bad outline",StringComparison.OrdinalIgnoreCase)))
+        {
+            probe.Mark("GEOMETRY_FAILURE",ex.Message);
+            try { GeometryProfile.Report(compact,faces,probe.Mark); }
+            catch(Exception diagnostic) { probe.Mark("GEOMETRY_DIAGNOSTIC_ERROR",diagnostic.Message); }
+            throw;
+        }
         probe?.Mark("RECAST_BUILD");
         if(probe!=null)
             foreach(var tick in result.Context.ToList().OrderBy(t=>t.Key,StringComparer.Ordinal))
