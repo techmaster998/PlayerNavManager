@@ -1,7 +1,7 @@
 name: Experimental Manager build
 on:
   push:
-    branches: [Feature-Testing]
+    branches: [Feature-Testing, geometry-diagnostics]
     paths-ignore:
       - PlayerNavManager.exe
       - '**/*.md'
