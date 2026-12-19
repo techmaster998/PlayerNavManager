@@ -32,7 +32,8 @@ internal static class WorldAudit
         using var suggestions=new StreamWriter(report+".candidates.tsv");
         suggestions.WriteLine("zone\tedge\tkind\tmethod\tx\ty\tz\tregion");
         using var index=new StreamWriter(report+".index.tsv");
-        index.WriteLine("PNWORLD1");
+        index.WriteLine("PNWORLD2");
+        index.WriteLine($"catalog\t{Fingerprint(Path.Combine(addon,"modules","zone_lines.lua"))}");
         int count=0,passed=0;
         foreach(int z in gates.SelectMany(g=>new[]{g.From,g.To}).Distinct().Order())
         {
@@ -41,7 +42,7 @@ internal static class WorldAudit
             string missing="MISSING_MESH";
             if(files.TryGetValue(z,out var path))
             {
-                try { using var stream=File.OpenRead(path); mesh=Cache.Read(stream); }
+                try { using var stream=File.OpenRead(path); mesh=Cache.Read(stream); stream.Position=0; index.WriteLine($"mesh\t{z}\t{Fingerprint(stream)}"); }
                 catch(Exception) { missing="INVALID_MESH"; }
             }
             var regions=mesh==null?Array.Empty<int>():Regions(mesh);
@@ -94,6 +95,20 @@ internal static class WorldAudit
         File.Copy(report+".index.tsv",temp,true);
         File.Move(temp,target,true);
         return $"{passed} / {count} catalog endpoints passed exact-floor checks. Report: {report}";
+    }
+    private static long Fingerprint(string path)
+    {
+        using var stream=File.OpenRead(path);
+        return Fingerprint(stream);
+    }
+    private static long Fingerprint(Stream stream)
+    {
+        long hash=0;
+        var buffer=new byte[65536];
+        int n;
+        while((n=stream.Read(buffer,0,buffer.Length))>0)
+            for(int i=0;i<n;i++)hash=(hash*31+buffer[i])%2147483647;
+        return hash;
     }
     private static int[] Regions(Surface mesh)
     {
