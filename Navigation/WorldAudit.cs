@@ -34,6 +34,8 @@ internal static class WorldAudit
         using var index=new StreamWriter(report+".index.tsv");
         index.WriteLine("PNWORLD2");
         index.WriteLine($"catalog\t{Fingerprint(Path.Combine(addon,"modules","zone_lines.lua"))}");
+        using var regionReport=new StreamWriter(report+".regions.tsv");
+        regionReport.WriteLine("zone\tregion\tpolygons\tboundary_edges\tmin_x\tmin_y\tmin_z\tmax_x\tmax_y\tmax_z\tentries\texits");
         int count=0,passed=0;
         foreach(int z in gates.SelectMany(g=>new[]{g.From,g.To}).Distinct().Order())
         {
@@ -83,6 +85,7 @@ internal static class WorldAudit
                 var reverse=gates.LastOrDefault(a=>a.From==z && a.To==g.From && a.Local.X==g.Arrival.X && a.Local.Y==g.Arrival.Y);
                 Check(g,true,reverse?.Local);
             }
+            if(mesh!=null) RegionAnalyzer.Write(regionReport,z,mesh,regions,entries,exits);
             foreach(var a in entries) foreach(var b in exits)
             {
                 if(a.Regions.Intersect(b.Regions).Any()) index.WriteLine($"{z}\tc{a.Id}\tc{b.Id}");
