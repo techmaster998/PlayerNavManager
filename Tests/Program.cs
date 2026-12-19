@@ -2,6 +2,8 @@ using PlayerNavManager.Navigation;
 using System.Numerics;
 
 ObjParserChecks.Run();
+DirectRecastChecks.Run();
+if(args is ["--provider",var providerPath]) { DirectRecastChecks.Compare(Source.Load(providerPath),new(Detail:true)); return; }
 if(args is ["--obj",var parserPath]) { ObjParserChecks.Benchmark(parserPath); return; }
 
 if(args is ["--detail",var sourcePath,var outputPath])
