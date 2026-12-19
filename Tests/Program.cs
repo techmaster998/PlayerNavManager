@@ -1,6 +1,9 @@
 using PlayerNavManager.Navigation;
 using System.Numerics;
 
+ObjParserChecks.Run();
+if(args is ["--obj",var parserPath]) { ObjParserChecks.Benchmark(parserPath); return; }
+
 if(args is ["--detail",var sourcePath,var outputPath])
 {
     var source=Source.Load(sourcePath);

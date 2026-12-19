@@ -7,47 +7,7 @@ namespace PlayerNavManager.Navigation;
 
 internal sealed record Source(string Name, float[] Vertices, int[] Faces)
 {
-    public static Source Load(string path)
-    {
-        var vertices = new List<float>();
-        var faces = new List<int>();
-        int lineNo = 0;
-        foreach (var line in File.ReadLines(path))
-        {
-            lineNo++;
-            var t = line.AsSpan().TrimStart();
-            if (t.Length < 2 || !char.IsWhiteSpace(t[1]) || t[0] is not ('v' or 'f')) continue;
-            var fields = line.Split('#')[0].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
-            if (fields.Length < 4) throw new InvalidDataException($"Incomplete OBJ record at line {lineNo}.");
-            if (fields[0] == "v")
-            {
-                for (int j = 1; j <= 3; ++j)
-                {
-                    float v = float.Parse(fields[j], CultureInfo.InvariantCulture);
-                    if (!float.IsFinite(v) || Math.Abs(v)>100000) throw new InvalidDataException($"Bad vertex at {lineNo}.");
-                    vertices.Add(v);
-                }
-            }
-            else
-            {
-                int Index(string token)
-                {
-                    int i = int.Parse(token.Split('/')[0], CultureInfo.InvariantCulture);
-                    i = i < 0 ? vertices.Count / 3 + i : i - 1;
-                    if ((uint)i >= vertices.Count / 3) throw new InvalidDataException($"Bad face at {lineNo}.");
-                    return i;
-                }
-                int first = Index(fields[1]), prev = Index(fields[2]);
-                for (int j = 3; j < fields.Length; j++)
-                {
-                    int next = Index(fields[j]);
-                    faces.Add(first); faces.Add(prev); faces.Add(next); prev = next;
-                }
-            }
-        }
-        if (faces.Count == 0) throw new InvalidDataException("No OBJ faces found.");
-        return new(Path.GetFileName(path), vertices.ToArray(), faces.ToArray());
-    }
+    public static Source Load(string path) => ObjParser.Load(path);
 
     public static Source Demo()
     {
