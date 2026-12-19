@@ -71,18 +71,44 @@ internal record Settings(float Cell=.3f, float Radius=.6f, float Height=1.8f, fl
 
 internal static class Baker
 {
+    // Only referenced vertices contribute to the bake bounds. Keep the original
+    // OBJ for the wireframe and for subsequent bakes at different resolutions.
+    internal static (float Cell, float Vertical) Resolution(float width,float depth,float height,float requested)
+    {
+        float cell=requested;
+        while (Math.Ceiling(width/cell)*Math.Ceiling(depth/cell)>9_000_000 ||
+               Math.Ceiling(Math.Max(width,depth)/cell)>16_000)
+        {
+            cell=MathF.Round(cell+.01f,2);
+            if(cell>2) throw new InvalidDataException(
+                $"OBJ spans {width:F1} × {depth:F1} yalms. Even 2.00 cells exceed the grid budget. Check for distant faces.");
+        }
+        float vertical=Math.Max(.1f, MathF.Ceiling(height/40f)/100f);
+        if(vertical>.25f) throw new InvalidDataException(
+            $"OBJ elevation spans {height:F1} yalms. Check for distant faces or crop vertically. Horizontal cell size cannot fix this.");
+        return (cell,vertical);
+    }
+
     public static Surface Build(Source source, Settings s)
     {
         var faces = (int[])source.Faces.Clone();
         if (s.Reverse)
             for (int i=0;i<faces.Length;i+=3) (faces[i],faces[i+2])=(faces[i+2],faces[i]);
-        var input = new RcSampleInputGeomProvider(source.Vertices, faces);
+        var used=new int[source.Vertices.Length/3];
+        foreach(int id in faces) used[id]=1;
+        var compact=new float[used.Sum()*3];
+        for(int i=0,k=0;i<used.Length;i++)
+        {
+            if(used[i]==0) continue;
+            Array.Copy(source.Vertices,3*i,compact,3*k,3);
+            used[i]=k++;
+        }
+        for(int i=0;i<faces.Length;i++) faces[i]=used[faces[i]];
+        var input = new RcSampleInputGeomProvider(compact, faces);
         var lo = input.GetMeshBoundsMin();
         var hi = input.GetMeshBoundsMax();
-        if ((hi.X-lo.X)*(hi.Z-lo.Z)/(s.Cell*s.Cell)>9000000 ||
-            Math.Max(hi.X-lo.X,hi.Z-lo.Z)/s.Cell>16000 || hi.Y-lo.Y>400)
-            throw new InvalidDataException("Bounds exceed the single-mesh limit. Increase cell size or crop the OBJ.");
-        var cfg = new RcConfig(RcPartition.WATERSHED, s.Cell,.1f,s.Slope,s.Height,s.Radius,s.Climb,
+        var (cell,vertical)=Resolution(hi.X-lo.X,hi.Z-lo.Z,hi.Y-lo.Y,s.Cell);
+        var cfg = new RcConfig(RcPartition.WATERSHED,cell,vertical,s.Slope,s.Height,s.Radius,s.Climb,
             4,12,12,1.1f,6,6,1,true,true,true,new RcAreaModification(1),false);
         var result = new RcBuilder().Build(input,new RcBuilderConfig(cfg,lo,hi),false);
         var m = result.Mesh;
@@ -106,6 +132,6 @@ internal static class Baker
             }
             polygons[i]=new(ids.ToArray(),neighbors.ToArray());
         }
-        return new(vertices,polygons);
+        return new(vertices,polygons) { BakeResolution=(cell,vertical) };
     }
 }

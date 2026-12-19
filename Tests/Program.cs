@@ -3,6 +3,12 @@ using System.Numerics;
 
 var demo=Source.Demo();
 Console.WriteLine(Diagnostics.Run(demo));
+var wide=Baker.Resolution(1200,1200,20,.3f);
+var tall=Baker.Resolution(500,300,580,.3f);
+if(wide.Cell!=.4f || tall.Vertical!=.15f || tall.Cell!=.3f)
+    throw new Exception("Unexpected grid resolution.");
+var stray=Baker.Build(demo with { Vertices=[..demo.Vertices,9000,5000,9000] },new());
+if(stray.BakeResolution!=(.3f,.1f)) throw new Exception("Unused vertex affected bounds.");
 var m=Baker.Build(demo,new());
 int Nearest(float x)=>Enumerable.Range(0,m.Centers.Length)
     .MinBy(i=>Vector3.DistanceSquared(m.Centers[i],new Vector3(x,0,0)));

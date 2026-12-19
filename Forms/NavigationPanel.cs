@@ -132,6 +132,11 @@ internal sealed class NavigationPanel : UserControl
             info.Text=$"{name}\n"+(source==null?"":$"{source.Faces.Length/3:N0} source triangles\n")+
                 $"{surface.Polygons.Length:N0} polygons   ·   {result.Length/1024.0:N1} KiB\n"+
                 $"Z {surface.Vertices.Min(v=>v.Z):F1} to {surface.Vertices.Max(v=>v.Z):F1}   ·   {timer.Elapsed.TotalSeconds:F2} s";
+            if(surface.BakeResolution is { } res)
+            {
+                bool adjusted=res.Cell>config.Cell || res.Vertical>.1f;
+                info.Text+=$"\n{(adjusted?"Auto-fit":"Baked")}   XY {res.Cell:F2}   Z {res.Vertical:F2}";
+            }
             slice.Checked=false;isolate.Checked=false;wire.Checked=false;wire.Enabled=source!=null;
             mesh.Checked=true;
             map.SetData(surface,source);Layers();

@@ -1,4 +1,4 @@
-# PlayerNavManager 0.2.0
+# PlayerNavManager 0.2.1
 
 Private offline WinForms navigation prototype. The Installation tab remains read-only.
 Requires .NET 11 SDK on Windows and NuGet access on first restore for DotRecast.Recast 2026.3.1.
@@ -42,3 +42,5 @@ No zone ID or source data. Keep your original OBJ.
 Run `dotnet run --project Tests/GeometryChecks.csproj` for the synthetic mesh, or
 append `-- "C:\Maps\King Ranperre's Tomb.obj"` for a local file. Checks include
 serialization round-trip, portal agreement, connectivity and truncated file rejection.
+
+The baker ignores unreferenced vertices and coarsens XY or Z resolution if needed to stay within the raster budget. Auto-fit shows the effective resolution. Verify narrow passages and stairs after an adjustment.
