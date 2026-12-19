@@ -5,7 +5,7 @@ namespace PlayerNavManager.Navigation;
 
 internal static class WorldAudit
 {
-    internal record Gate(int Id,int From,int To,Vector3 Local,Vector2 Arrival);
+    internal record Gate(int Id,int From,int To,Vector3 Local,Vector2 Arrival,Vector2 Trigger);
     internal record Hit(int Region,float Height,float Delta);
     internal static string Run(string addon,string folder,string report,IProgress<string> progress)
     {
@@ -16,7 +16,7 @@ internal static class WorldAudit
             if(!m.Success) continue;
             var a=m.Groups[1].Value.Split(',').Select(x=>float.Parse(x,CultureInfo.InvariantCulture)).ToArray();
             if(a.Length!=9) throw new InvalidDataException("Unexpected catalog row.");
-            gates.Add(new(gates.Count+1,(int)a[0],(int)a[1],new(a[2],a[3],a[4]),new(a[7],a[8])));
+            gates.Add(new(gates.Count+1,(int)a[0],(int)a[1],new(a[2],a[3],a[4]),new(a[7],a[8]),new(a[5],a[6])));
         }
         if(gates.Count==0) throw new InvalidDataException("Empty gate catalog.");
         var files=new Dictionary<int,string>();
@@ -49,6 +49,19 @@ internal static class WorldAudit
                 var best=hits.OrderBy(h=>h.Delta).FirstOrDefault();
                 var valid=best!=null && best.Delta<1.25f?hits.Where(h=>Math.Abs(h.Height-best.Height)<=.10001f && h.Delta<1.25f).Select(h=>h.Region).Distinct().Order().ToArray():Array.Empty<int>();
                 string status=mesh==null?missing:point==null?"MISSING_LANDING":best==null?"NO_COVERAGE":valid.Length==0?"HEIGHT_MISMATCH":"OK";
+                if(status=="OK" && !entry && mesh!=null && point.HasValue && best!=null)
+                {
+                    float h=best.Height;
+                    int steps=(int)Math.Ceiling(Vector2.Distance(new(point.Value.X,point.Value.Y),g.Trigger)/.6f);
+                    for(int step=1;step<=steps;step++)
+                    {
+                        var xy=Vector2.Lerp(new(point.Value.X,point.Value.Y),g.Trigger,(float)step/steps);
+                        var next=Probe(mesh,regions,new(xy.X,xy.Y,h)).OrderBy(v=>v.Delta).FirstOrDefault();
+                        if(next==null || next.Delta>.75f || !valid.Contains(next.Region))
+                        { status="CROSSING_FAILED";valid=Array.Empty<int>();break; }
+                        h=next.Height;
+                    }
+                }
                 count++;if(status=="OK")passed++;
                 string F(float? n)=>n?.ToString("R",CultureInfo.InvariantCulture)??"";
                 writer.WriteLine(string.Join("\t",z,g.Id,entry?"entry":"exit",status,F(point?.X),F(point?.Y),F(point?.Z),F(best?.Height),F(best?.Delta),string.Join(",",valid)));
