@@ -1,0 +1,22 @@
+name: Experimental Manager build
+on:
+  push:
+    branches: [Feature-Testing]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+          dotnet-quality: preview
+      - run: dotnet run --project Tests/GeometryChecks.csproj -c Release
+      - run: dotnet publish PlayerNavManager.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish
+      - uses: actions/upload-artifact@v4
+        with:
+          name: PlayerNavManager-0.3.4-win-x64
+          path: publish/
