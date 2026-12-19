@@ -12,6 +12,15 @@ internal static class GeometryProfileChecks
            rows.Count(r=>r.Stage=="GEOMETRY_COMPONENT")!=2 ||
            !rows.Any(r=>r.Stage=="GEOMETRY_ELEVATION" && r.Details.Contains("y_min=1100;")))
             throw new Exception("Geometry profiling missed disconnected elevated geometry.");
+        var demo=Source.Demo();
+        var shifted=demo.Vertices.Select((value,i)=>i%3==1?value+1100:value).ToArray();
+        var tall=new Source("Separated floors",[..demo.Vertices,..shifted],
+            [..demo.Faces,..demo.Faces.Select(i=>i+demo.Vertices.Length/3)]);
+        var mesh=Baker.Build(tall,new(Detail:true));
+        if(mesh.Detail==null || mesh.Detail.Length!=mesh.Polygons.Length ||
+            !mesh.Vertices.Any(p=>p.Z < -1090) || !mesh.Vertices.Any(p=>Math.Abs(p.Z)<2))
+            throw new Exception("Separated elevation recovery lost a floor.");
+        using(var stream=new MemoryStream()) { Cache.Write(stream,mesh); stream.Position=0; Cache.Read(stream); }
         string dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
         try
         {
@@ -21,7 +30,7 @@ internal static class GeometryProfileChecks
                 path=profile.PathName;
                 try
                 {
-                    Baker.Build(new Source("Tall test",v,f),new(),new BakeProbe(profile,"Tall test"));
+                    Baker.Build(new Source("Tall test",[0,0,0, 1,1100,0, 0,0,1],[0,1,2]),new(),new BakeProbe(profile,"Tall test"));
                     throw new Exception("Expected elevation rejection.");
                 }
                 catch(InvalidDataException ex) when(ex.Message.Contains("elevation spans")) {}
