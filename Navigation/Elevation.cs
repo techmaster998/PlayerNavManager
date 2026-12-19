@@ -55,8 +55,13 @@ internal static class Elevation
     // Match the addon at the requested XYZ. No XY snapping or center fallback.
     public static (int Id,float Z) Locate(Surface mesh,Vector3 point)
     {
+        var hit=Nearest(mesh,point);
+        return Math.Abs(hit.Z-point.Z)<1.25f ? hit : (-1,float.NaN);
+    }
+    internal static (int Id,float Z) Nearest(Surface mesh,Vector3 point)
+    {
         int id=-1;
-        float best=1.25f, floor=float.NaN;
+        float best=float.PositiveInfinity, floor=float.NaN;
         for(int i=0;i<mesh.Polygons.Length;i++)
         {
             if(Sample(mesh,i,point.X,point.Y) is not float z) continue;

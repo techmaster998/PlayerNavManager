@@ -32,6 +32,7 @@ internal sealed class NavigationPanel : UserControl
     private readonly ComboBox presets=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=229};
     private readonly NumericUpDown band=Number(.1m,100,1,.25m);
     private readonly CheckBox filter=new(){Text="Filter known terrain overlays",AutoSize=true,Checked=true};
+    private readonly CheckBox detail=new(){Text="Experimental terrain detail (v2)",AutoSize=true};
     private readonly CheckBox flip=new(){Text="Reverse face winding",AutoSize=true};
     private readonly NumericUpDown level=Number(-100000,100000,0,.5m);
     private readonly NumericUpDown cell=Number(.1m,2,.3m,.05m);
@@ -49,7 +50,7 @@ internal sealed class NavigationPanel : UserControl
     private readonly BakeClock clock=new();
     internal bool Busy => busy;
     internal Settings BakeSettings() => new((float)cell.Value,(float)radius.Value,(float)height.Value,
-        (float)climb.Value,(float)slope.Value,flip.Checked,filter.Checked);
+        (float)climb.Value,(float)slope.Value,flip.Checked,filter.Checked,detail.Checked);
     private static NumericUpDown Number(decimal lo,decimal hi,decimal value,decimal step)=>
         new(){Minimum=lo,Maximum=hi,Increment=step,DecimalPlaces=step<1?2:0,Value=value,Width=83};
     private void Heading(string title)
@@ -123,7 +124,7 @@ internal sealed class NavigationPanel : UserControl
         Heading("Bake settings");
         Field("Cell size",cell);Field("Agent radius",radius);Field("Agent height",height);
         Field("Max step",climb);Field("Slope limit (°)",slope);
-        side.Controls.Add(filter);side.Controls.Add(flip); Row(bake,save);
+        side.Controls.Add(filter);side.Controls.Add(flip);side.Controls.Add(detail); Row(bake,save);
         side.Controls.Add(new Label{Text="Settings apply on bake. Export saves the last successful mesh.",
             MaximumSize=new Size(240,0),AutoSize=true,ForeColor=Color.DimGray});
         foreach(var item in new[]{mesh,edges,wire,isolate,tint,slice}) item.CheckedChanged+=(_,_)=>Layers();
@@ -218,6 +219,7 @@ internal sealed class NavigationPanel : UserControl
             info.Text=$"{name}\n"+(source==null?"":$"{source.Faces.Length/3:N0} source triangles\n")+
                 $"{surface.Polygons.Length:N0} polygons   ·   {result.Length/1024.0:N1} KiB\n"+
                 $"Z {surface.Vertices.Min(v=>v.Z):F1} to {surface.Vertices.Max(v=>v.Z):F1}   ·   {timer.Elapsed.TotalSeconds:F2} s";
+            info.Text+=$"\nPNAV v{(surface.Detail==null?1:2)}";
             if(surface.BakeResolution is { } res)
             {
                 bool adjusted=res.Cell>config.Cell || res.Vertical>.1f;
@@ -257,7 +259,9 @@ internal sealed class NavigationPanel : UserControl
     {
         if(markers.SelectedItem is not Landmark p) return;
         map.CenterPoint(p);
-        status.Text=$"{p.Name}  X {p.Position.X:F2}  Y {p.Position.Y:F2}  Z {p.Position.Z:F2}";
+        var hit=surface==null ? (-1,float.NaN) : Elevation.Nearest(surface,p.Position);
+        status.Text=$"{p.Name} Z {p.Position.Z:F2} | mesh {hit.Item2:F2} | delta {Math.Abs(p.Position.Z-hit.Item2):F2}";
+        if(surface!=null) location.Text=$"X {p.Position.X:F2} Y {p.Position.Y:F2} | poly {hit.Item1}";
     }
     private void ReadPoints()
     {
@@ -276,7 +280,7 @@ internal sealed class NavigationPanel : UserControl
             markers.Enabled=center.Enabled=true;
             maps.SelectedIndex=0;map.Selection=null;slice.Checked=false;isolate.Checked=false;
             map.Fit();CenterMarker();
-            status.Text=$"Snapshot {File.GetLastWriteTime(input):g}   ·   {points.Length} points";
+            // Keep the selected marker elevation comparison visible.
         }
         catch(Exception ex){ MessageBox.Show(this,ex.Message,"Snapshot"); }
     }
@@ -293,6 +297,7 @@ internal sealed class NavigationPanel : UserControl
                 throw new InvalidDataException("Choose a .pnav file.");
             using var buffer=new MemoryStream();
             Cache.Write(buffer,surface);buffer.Position=0;Cache.Read(buffer);
+            if(buffer.Length>(surface.Detail==null?2_000_000:64_000_000)) throw new InvalidDataException("Exceeds addon size limit.");
             File.WriteAllBytes(dialog.FileName,buffer.ToArray());
             status.Text=$"Exported {buffer.Length:N0} bytes.";
         }

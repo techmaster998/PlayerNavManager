@@ -76,7 +76,7 @@ internal static class Batch
             using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None))
             {
                 Cache.Write(stream,mesh);
-                if(stream.Length>2000000) throw new InvalidDataException("Exceeds addon size limit.");
+                if(stream.Length>(mesh.Detail==null?2_000_000:64_000_000)) throw new InvalidDataException("Exceeds addon size limit.");
                 stream.Position=0;
                 Cache.Read(stream);
             }

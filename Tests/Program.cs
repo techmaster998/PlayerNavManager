@@ -7,7 +7,7 @@ if(args is ["--detail",var sourcePath,var outputPath])
     var coarse=Baker.Build(source,new());
     var detailed=Baker.Build(source,new(Detail:true));
     var point=new Vector3(283.76f,-95.39f,8.76f);
-    Console.WriteLine($"Coarse floor: {Elevation.Locate(coarse,point)}; detailed floor: {Elevation.Locate(detailed,point)}");
+    Console.WriteLine($"Coarse floor: {Elevation.Nearest(coarse,point)}; detailed floor: {Elevation.Nearest(detailed,point)}");
     using var output=new FileStream(outputPath,FileMode.CreateNew,FileAccess.ReadWrite);
     Cache.Write(output,detailed);output.Position=0;Cache.Read(output);
     Console.WriteLine($"PNAV v2: {output.Length:N0} bytes");
