@@ -10,6 +10,12 @@ internal sealed class NavigationPanel : UserControl
     internal FolderDefaults Folders { get; set; } = FolderDefaults.Load(FolderDefaults.SettingsFile);
     private readonly MapView map=new();
     private readonly ComboBox maps=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=230};
+    private readonly CheckBox blueprint=new(){Text="Relief",Checked=true,AutoSize=true};
+    private readonly CheckBox solid=new(){Text="Solid OBJ",AutoSize=true};
+    private readonly ComboBox markers=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=228};
+    private readonly Button snapshot=new(){Text="Load snapshot",AutoSize=true};
+    private readonly Button center=new(){Text="Recenter",AutoSize=true};
+    private string? opened;
     private readonly CheckBox orbit=new(){Text="3D orbit",AutoSize=true};
     private readonly Label controls=new(){AutoSize=true,ForeColor=Color.DimGray,Margin=new Padding(3,6,0,2)};
     private readonly Label info=new(){AutoSize=true,MaximumSize=new Size(252,0)};
@@ -79,13 +85,24 @@ internal sealed class NavigationPanel : UserControl
         Heading("Zone geometry"); Row(open,demo); side.Controls.Add(info);
         Heading("Map and view");
         side.Controls.Add(maps);
-        Row(orbit,fit,clear);
+        Row(orbit,blueprint,solid);
+        Row(fit,clear);
+        blueprint.Enabled=solid.Enabled=false;
+        blueprint.CheckedChanged+=(_,_)=>Layers();
+        solid.CheckedChanged+=(_,_)=>{ if(solid.Checked) wire.Checked=false; Layers(); };
+        wire.CheckedChanged+=(_,_)=>{ if(wire.Checked) solid.Checked=false; };
+        Row(snapshot,center);
+        side.Controls.Add(markers);
+        markers.Enabled=center.Enabled=false;
+        snapshot.Click+=(_,_)=>ReadPoints();
+        center.Click+=(_,_)=>CenterMarker();
+        markers.SelectionChangeCommitted+=(_,_)=>CenterMarker();
         maps.SelectionChangeCommitted+=(_,_)=>{
             map.Selection=(maps.SelectedItem as MapChoice)?.Ids;
             slice.Checked=false;isolate.Checked=false;wire.Checked=false;
             map.ClearRoute();Layers();map.Fit();
         };
-        orbit.CheckedChanged+=(_,_)=>{ map.ThreeD=orbit.Checked; Layers();map.Fit(); };
+        orbit.CheckedChanged+=(_,_)=>{ map.ThreeD=orbit.Checked;edges.Checked=!orbit.Checked; Layers();map.Fit(); };
         Heading("Layers");
         foreach(var item in new[]{mesh,edges,wire,isolate,tint}) side.Controls.Add(item);
         slice.AutoSize=false;slice.Width=139;slice.Height=level.Height;level.Enabled=false;
@@ -124,8 +141,13 @@ internal sealed class NavigationPanel : UserControl
     private float[] peaks=[];
     private void Layers()
     {
-        controls.Text=orbit.Checked ? "Right-drag to orbit · Middle-drag to pan\nWheel to zoom · Click twice to route"
+        controls.Text=orbit.Checked ? "Right-drag to orbit · Middle-drag to pan\nShift + wheel for fine zoom · Click to route"
             : "Wheel to zoom · Right-drag to pan\nLeft-click twice to preview a route.";
+        blueprint.Enabled=orbit.Checked;
+        solid.Enabled=orbit.Checked && source!=null;
+        map.Blueprint=orbit.Checked && blueprint.Checked;
+        map.Solid=orbit.Checked && solid.Checked && source!=null;
+        tint.Enabled=!map.Blueprint;
         level.Enabled=band.Enabled=slice.Checked;
         if(!slice.Checked && presets.Items.Count>0)presets.SelectedIndex=0;
         map.Tint=tint.Checked;map.Band=(float)band.Value;
@@ -172,6 +194,9 @@ internal sealed class NavigationPanel : UserControl
             });
             if(IsDisposed)return;
             source=result.input; surface=result.output;
+            if(existing==null) opened=file;
+            markers.Items.Clear();map.Landmarks=[];map.Selected=null;
+            markers.Enabled=center.Enabled=solid.Checked=false;
             name=source?.Name??Path.GetFileName(file)!;
             info.Text=$"{name}\n"+(source==null?"":$"{source.Faces.Length/3:N0} source triangles\n")+
                 $"{surface.Polygons.Length:N0} polygons   ·   {result.Length/1024.0:N1} KiB\n"+
@@ -208,6 +233,33 @@ internal sealed class NavigationPanel : UserControl
             busy=false;
             if(!IsDisposed) { side.Enabled=true;bake.Enabled=source!=null;save.Enabled=surface!=null;UseWaitCursor=false; }
         }
+    }
+    private void CenterMarker()
+    {
+        if(markers.SelectedItem is not Landmark p) return;
+        map.CenterPoint(p);
+        status.Text=$"{p.Name}  X {p.Position.X:F2}  Y {p.Position.Y:F2}  Z {p.Position.Z:F2}";
+    }
+    private void ReadPoints()
+    {
+        try
+        {
+            int zone=Batch.Match(Path.GetFileNameWithoutExtension(name));
+            if(zone==0) throw new InvalidDataException("Open a known zone OBJ or PNAV first.");
+            string filename=zone+".points.tsv";
+            string? input=new[]{Folders.Output,Path.GetDirectoryName(opened)}
+                .Where(d=>!string.IsNullOrWhiteSpace(d)).Select(d=>Path.Combine(d!,filename))
+                .Where(File.Exists).OrderByDescending(File.GetLastWriteTimeUtc).FirstOrDefault();
+            if(input==null) throw new FileNotFoundException($"Run //pn snapshot in zone {zone}. Check PNAV output for {filename}.");
+            var points=Landmark.Read(input,zone);
+            markers.Items.Clear();markers.Items.AddRange(points);markers.SelectedIndex=0;
+            map.Landmarks=points;
+            markers.Enabled=center.Enabled=true;
+            maps.SelectedIndex=0;map.Selection=null;slice.Checked=false;isolate.Checked=false;
+            map.Fit();CenterMarker();
+            status.Text=$"Snapshot {File.GetLastWriteTime(input):g}   ·   {points.Length} points";
+        }
+        catch(Exception ex){ MessageBox.Show(this,ex.Message,"Snapshot"); }
     }
     private void Export()
     {

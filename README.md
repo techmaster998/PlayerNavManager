@@ -1,4 +1,4 @@
-# PlayerNavManager 0.3.0
+# PlayerNavManager 0.3.1
 
 Private offline WinForms navigation prototype. Installation checks are read-only. Folder preferences are local to your Windows account.
 
@@ -33,6 +33,16 @@ Enable 3D orbit, right-drag to rotate, middle-drag to pan and scroll to zoom.
 Click the visible floor twice to preview a route. Route lines and pins stay on
 top. The optional source wireframe shows the whole filtered OBJ in 3D and
 can be expensive. Leave it off for smoother rotation. PNAVs contain floors only.
+
+Relief adds illustrative depth to walkable edges. For actual collision surfaces,
+open the zone OBJ and toggle Solid OBJ or OBJ collision wireframe. These layers
+hide during dragging. Hold Shift while scrolling for fine adjustments.
+
+To locate yourself, set PNAV output to PlayerNav’s data folder. In game run
+`//pn snapshot` while idle. Open the matching OBJ or PNAV, enable 3D orbit
+and click Load snapshot. Choose You, Mark or an NPC and use Recenter.
+The newest matching points file beside the opened file or in the output folder
+wins. Repeat the command and reload to refresh. Pins can appear over other floors.
 
 ## Batch bake
 

@@ -7,7 +7,21 @@ namespace PlayerNavManager.Forms;
 internal sealed class MapView : Control
 {
     private readonly Orbit camera=new();
-    internal bool ThreeD;
+    internal bool ThreeD, Blueprint, Solid;
+    internal Landmark[] Landmarks=[];
+    internal Landmark? Selected;
+    internal void CenterPoint(Landmark point)
+    {
+        Selected=point;
+        if(ThreeD) camera.Focus(point.Position);
+        else
+        {
+            scale=Math.Clamp(Math.Min(Width,Height)/65f,.005f,400);
+            ox=Width*.5f-point.Position.X*scale;
+            oy=Height*.5f+point.Position.Y*scale;
+        }
+        Redraw();
+    }
     internal HashSet<int>? Selection;
     private bool rotating;
     private Surface? mesh;
@@ -66,7 +80,7 @@ internal sealed class MapView : Control
         if(mesh==null || Width<50 || Height<50) return;
         if(ThreeD)
         {
-            camera.Fit(mesh,Enumerable.Range(0,shapes.Length).Where(VisibleAt));
+            camera.Fit(mesh,Enumerable.Range(0,shapes.Length).Where(VisibleAt),Width,Height);
             Redraw(); return;
         }
         if(Selection!=null || Level!=null || (Isolate && region!=null))
@@ -97,26 +111,24 @@ internal sealed class MapView : Control
     }
     protected override void OnMouseWheel(MouseEventArgs e)
     {
+        float steps=Math.Clamp(e.Delta/120f,-3f,3f)*((ModifierKeys & Keys.Shift)!=0?.25f:1);
         if(ThreeD)
         {
-            float zoom=Math.Clamp(camera.Scale*MathF.Pow(1.2f,e.Delta/120f),.1f,150);
-            Vector2 cursor=new(e.X-Width*.5f,e.Y-Height*.5f);
-            camera.Pan=cursor-(cursor-camera.Pan)*(zoom/camera.Scale);
-            camera.Scale=zoom; Redraw(); return;
+            camera.Zoom(new Vector2(e.X-Width*.5f,e.Y-Height*.5f),steps);
+            Redraw();return;
         }
-        float next=Math.Clamp(scale*MathF.Pow(1.2f,e.Delta/120f),.005f,400);
+        float next=Math.Clamp(scale*MathF.Pow(1.08f,steps),.005f,400);
         ox=e.X-(e.X-ox)*next/scale; oy=e.Y-(e.Y-oy)*next/scale;
         scale=next; Redraw();
     }
-    protected override void OnMouseUp(MouseEventArgs e) { if(ThreeD && ShowSource && drag!=null) Redraw(); drag=null; rotating=false; Capture=false; Cursor=Cursors.Cross; }
+    protected override void OnMouseUp(MouseEventArgs e) { if(ThreeD && (ShowSource || Solid) && drag!=null) Redraw(); drag=null; rotating=false; Capture=false; Cursor=Cursors.Cross; }
     protected override void OnMouseMove(MouseEventArgs e)
     {
         if(drag is Point last && e.Button!=MouseButtons.None)
         {
             if(rotating)
             {
-                camera.Yaw+=(e.X-last.X)*.009f;
-                camera.Tilt=Math.Clamp(camera.Tilt+(e.Y-last.Y)*.009f,-1.57f,1.57f);
+                camera.Rotate(e.X-last.X,e.Y-last.Y);
             }
             else if(ThreeD) camera.Pan+=new Vector2(e.X-last.X,e.Y-last.Y);
             else { ox+=e.X-last.X; oy+=e.Y-last.Y; }
@@ -168,7 +180,7 @@ internal sealed class MapView : Control
     {
         Focus();
         if(e.Button is MouseButtons.Right or MouseButtons.Middle)
-        { rotating=ThreeD && e.Button==MouseButtons.Right; drag=e.Location; Capture=true; Cursor=Cursors.Hand; return; }
+        { rotating=ThreeD && e.Button==MouseButtons.Right; if(rotating) camera.BeginOrbit(); drag=e.Location; Capture=true; Cursor=Cursors.Hand; return; }
         if(mesh==null || e.Button!=MouseButtons.Left) return;
         float x=(e.X-ox)/scale,y=(oy-e.Y)/scale;
         if(background==null) Refresh();
@@ -211,9 +223,21 @@ internal sealed class MapView : Control
             low=order.Min(i=>mesh!.Centers[i].Z);
             high=order.Max(i=>mesh!.Centers[i].Z);
         }
-        int ColorAt(int i)=>Tint ? Shade(high-low<.01f?.25f:(mesh!.Centers[i].Z-low)/(high-low)).ToArgb()
+        camera.Relief=Blueprint;
+        camera.Solid=Solid;
+        int ColorAt(int i)
+        {
+            if(Blueprint)
+            {
+                float f=high-low<.01f?.5f:1-(mesh!.Centers[i].Z-low)/(high-low);
+                bool active=region==null || region.Contains(i);
+                return (active ? Color.FromArgb(12+(int)(20*f),65+(int)(54*f),99+(int)(65*f))
+                    : Color.FromArgb(53,60,67)).ToArgb();
+            }
+            return Tint ? Shade(high-low<.01f?.25f:(mesh!.Centers[i].Z-low)/(high-low)).ToArgb()
             : Color.FromArgb(40,134,196).ToArgb();
-        camera.Render(mesh!,order,Width,Height,ColorAt,ShowEdges,ShowSource && drag==null ? source : null);
+        }
+        camera.Render(mesh!,order,Width,Height,ColorAt,ShowEdges,(ShowSource || Solid) && drag==null ? source : null);
         var data=background!.LockBits(new Rectangle(0,0,Width,Height),
             System.Drawing.Imaging.ImageLockMode.WriteOnly,System.Drawing.Imaging.PixelFormat.Format32bppArgb);
         try { System.Runtime.InteropServices.Marshal.Copy(camera.Pixels,0,data.Scan0,camera.Pixels.Length); }
@@ -231,7 +255,7 @@ internal sealed class MapView : Control
         var g=e.Graphics;
         g.DrawImageUnscaled(background,0,0);
         g.SmoothingMode=SmoothingMode.AntiAlias;
-        if(Tint && ShowMesh && order.Length>0)
+        if(Tint && !(ThreeD && Blueprint) && ShowMesh && order.Length>0)
         {
             g.FillRectangle(Brushes.Black,10,10,207,43);
             for(int i=0;i<192;i++)
@@ -251,6 +275,24 @@ internal sealed class MapView : Control
             using var route=new Pen(Color.FromArgb(93,255,177),2.8f);
             var pts=path.Select(ScreenPoint).ToArray();
             g.DrawLines(outline,pts); g.DrawLines(route,pts);
+        }
+        foreach(var point in Landmarks)
+        {
+            var v=ScreenPoint(point.Position);
+            if(v.X<0 || v.X>Width || v.Y<0 || v.Y>Height) continue;
+            if(point.Kind=="player") Pin(g,v,"Y",Color.Aquamarine);
+            else if(point.Kind=="mark") Pin(g,v,"M",Color.Gold);
+            else
+            {
+                g.FillRectangle(Brushes.DarkOrange,v.X-4,v.Y-4,8,8);
+                g.DrawRectangle(Pens.Black,v.X-4,v.Y-4,8,8);
+            }
+            if(point==Selected)
+            {
+                var size=g.MeasureString(point.Name,Font);
+                g.FillRectangle(Brushes.Black,v.X+10,v.Y-11,size.Width+8,size.Height+5);
+                g.DrawString(point.Name,Font,Brushes.White,v.X+14,v.Y-9);
+            }
         }
         if(start>=0) Pin(g,ScreenPoint(a),"A",Color.Aquamarine);
         if(end>=0) Pin(g,ScreenPoint(b),"B",Color.Gold);

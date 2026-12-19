@@ -37,6 +37,9 @@ internal static class Batch
 
     internal static int Match(string name)
     {
+        int suffix=name.LastIndexOf(" - ",StringComparison.Ordinal);
+        if(suffix>0 && int.TryParse(name[(suffix+3)..],out int embedded) &&
+           Labels.TryGetValue(embedded,out var label) && Key(label)==Key(name[..suffix])) return embedded;
         if(name.All(char.IsAsciiDigit) && int.TryParse(name,out int n))
             return Names.GetValueOrDefault(n.ToString(CultureInfo.InvariantCulture));
         var key=Key(name);

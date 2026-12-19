@@ -41,6 +41,27 @@ internal static class ViewChecks
                 }
             if(hits<50) throw new Exception("No visible 3D surface.");
         }
+        camera.Relief=true;
+        camera.Solid=true;
+        camera.Render(mesh,visible,860,680,i=>i+1,false,null);
+        var point=mesh.Vertices[0];
+        var before=camera.Project(point);
+        camera.Zoom(new(before.X-430,before.Y-340),1);
+        if(Vector3.Distance(before,camera.Project(point))>.002f || Math.Abs(camera.Scale-1.08f)>.001f)
+            throw new Exception("Wheel zoom lost cursor anchor.");
+        camera.Focus(point);
+        camera.BeginOrbit();
+        camera.Rotate(12,5);
+        var file=Path.GetTempFileName();
+        try
+        {
+            File.WriteAllText(file,"PNS1\t231\nplayer\tYou\t60.42\t10.896\t-0.199\nnpc\tTest Vendor\t50\t5\t0\n");
+            if(Landmark.Read(file,231)[1].Name!="Test Vendor") throw new Exception("Missing NPC.");
+            try { Landmark.Read(file,230);throw new Exception("Accepted wrong zone."); }
+            catch(InvalidDataException) {}
+        }
+        finally { File.Delete(file); }
+        camera.Relief=false;
         var stack=new Surface([new(-2,-2,0),new(2,-2,0),new(0,2,0),new(-2,-2,-1),new(2,-2,-1),new(0,2,-1)],
             [new([0,1,2],[-1,-1,-1]),new([3,4,5],[-1,-1,-1])]);
         camera.Tilt=1.57079f;
