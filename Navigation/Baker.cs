@@ -67,7 +67,7 @@ internal sealed record Source(string Name, float[] Vertices, int[] Faces)
 }
 
 internal record Settings(float Cell=.3f, float Radius=.6f, float Height=1.8f, float Climb=.5f,
-    float Slope=45, bool Reverse=false, bool FilterLayers=true);
+    float Slope=45, bool Reverse=false, bool FilterLayers=true, bool Detail=false);
 
 internal static class Baker
 {
@@ -110,7 +110,7 @@ internal static class Baker
         var hi = input.GetMeshBoundsMax();
         var (cell,vertical)=Resolution(hi.X-lo.X,hi.Z-lo.Z,hi.Y-lo.Y,s.Cell);
         var cfg = new RcConfig(RcPartition.WATERSHED,cell,vertical,s.Slope,s.Height,s.Radius,s.Climb,
-            4,12,12,1.1f,6,6,1,true,true,true,new RcAreaModification(1),false);
+            4,12,12,1.1f,6,6,1,true,true,true,new RcAreaModification(1),s.Detail);
         var result = new RcBuilder().Build(input,new RcBuilderConfig(cfg,lo,hi),false);
         var m = result.Mesh;
         if (m.npolys == 0) throw new InvalidDataException("No walkable areas. Check face winding and clearance.");
@@ -133,6 +133,6 @@ internal static class Baker
             }
             polygons[i]=new(ids.ToArray(),neighbors.ToArray());
         }
-        return new(vertices,polygons) { Input=source, BakeResolution=(cell,vertical) };
+        return new(vertices,polygons) { Input=source, BakeResolution=(cell,vertical), Detail=s.Detail ? SurfaceDetail.FromRecast(result.MeshDetail,polygons.Length) : null };
     }
 }

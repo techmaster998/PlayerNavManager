@@ -4,6 +4,7 @@ namespace PlayerNavManager.Navigation;
 internal record Poly(int[] Corners,int[] Links);
 internal sealed class Surface(Vector3[] vertices,Poly[] polygons)
 {
+    public SurfaceDetail[]? Detail { get; init; }
     public Source? Input { get; init; }
     public (float Cell, float Vertical)? BakeResolution { get; init; }
     public Vector3[] Vertices { get; } = vertices;
@@ -59,7 +60,7 @@ internal static class Cache
     public static void Write(Stream stream,Surface m)
     {
         using var w=new BinaryWriter(stream,System.Text.Encoding.UTF8,true);
-        w.Write("PNAV"u8); w.Write((ushort)1);
+        w.Write("PNAV"u8); w.Write((ushort)(m.Detail==null?1:2));
         w.Write(checked((ushort)m.Vertices.Length)); w.Write(checked((ushort)m.Polygons.Length));
         foreach(var v in m.Vertices) { w.Write(v.X); w.Write(v.Y); w.Write(v.Z); }
         foreach(var p in m.Polygons)
@@ -68,13 +69,15 @@ internal static class Cache
             foreach(int c in p.Corners) w.Write(checked((ushort)c));
             foreach(int n in p.Links) w.Write(n<0 ? ushort.MaxValue : checked((ushort)n));
         }
+        if(m.Detail!=null) SurfaceDetail.Write(w,m.Detail,m.Polygons.Length);
     }
 
     public static Surface Read(Stream stream)
     {
         using var r=new BinaryReader(stream,System.Text.Encoding.UTF8,true);
-        if(!r.ReadBytes(4).AsSpan().SequenceEqual("PNAV"u8) || r.ReadUInt16()!=1)
-            throw new InvalidDataException("Expected a PNAV v1 file.");
+        if(!r.ReadBytes(4).AsSpan().SequenceEqual("PNAV"u8)) throw new InvalidDataException("Expected PNAV.");
+        int version=r.ReadUInt16();
+        if(version is not (1 or 2)) throw new InvalidDataException("Unsupported PNAV version.");
         var v=new Vector3[r.ReadUInt16()];
         var p=new Poly[r.ReadUInt16()];
         if(v.Length<3 || p.Length==0) throw new InvalidDataException("Empty mesh.");
@@ -95,7 +98,8 @@ internal static class Cache
                 throw new InvalidDataException("Invalid index.");
             p[i]=new(corners,links);
         }
+        var detail=version==2 ? SurfaceDetail.Read(r,p.Length) : null;
         if(stream.Position!=stream.Length) throw new InvalidDataException("Unexpected PNAV data.");
-        return new(v,p);
+        return new(v,p) { Detail=detail };
     }
 }

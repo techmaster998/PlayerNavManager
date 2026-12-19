@@ -20,7 +20,7 @@ internal static class PreviewCache
         w.Write(typeof(Baker).Assembly.ManifestModule.ModuleVersionId.ToByteArray());
         w.Write(SHA256.HashData(file));
         w.Write(settings.Cell);w.Write(settings.Radius);w.Write(settings.Height);
-        w.Write(settings.Climb);w.Write(settings.Slope);w.Write(settings.Reverse);w.Write(settings.FilterLayers);
+        w.Write(settings.Climb);w.Write(settings.Slope);w.Write(settings.Reverse);w.Write(settings.FilterLayers);w.Write(settings.Detail);
         var id=SHA256.HashData(key.ToArray());
         string entry=Path.Combine(folder,Convert.ToHexString(id)+".preview");
         if(!refresh && File.Exists(entry))
@@ -94,9 +94,10 @@ internal static class PreviewCache
         zip.ReadExactly(MemoryMarshal.AsBytes(input.Faces.AsSpan()));
         if(input.Faces.Any(i=>(uint)i>=nv/3) || input.Vertices.Any(v=>!float.IsFinite(v) || Math.Abs(v)>100000))
             throw new InvalidDataException();
-        using var stream=new MemoryStream(r.ReadBytes(3_000_000));
+        using var stream=new MemoryStream(r.ReadBytes(64_000_001));
+        if(stream.Length>64_000_000 || zip.ReadByte()!=-1) throw new InvalidDataException("Preview mesh too large.");
         var mesh=Cache.Read(stream);
         return (input,new Surface(mesh.Vertices,mesh.Polygons) {
-            Input=settings.FilterLayers?CollisionLayers.ForBake(input):input,BakeResolution=(cell,height) });
+            Detail=mesh.Detail,Input=settings.FilterLayers?CollisionLayers.ForBake(input):input,BakeResolution=(cell,height) });
     }
 }

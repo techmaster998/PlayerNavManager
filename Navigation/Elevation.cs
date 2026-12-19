@@ -36,6 +36,7 @@ internal static class Elevation
 
     private static float? Sample(Surface mesh,int id,float x,float y)
     {
+        if(mesh.Detail!=null) return mesh.Detail[id].Sample(x,y);
         int[] corners=mesh.Polygons[id].Corners;
         var a=mesh.Vertices[corners[0]];
         for(int j=2;j<corners.Length;j++)

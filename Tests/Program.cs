@@ -1,6 +1,27 @@
 using PlayerNavManager.Navigation;
 using System.Numerics;
 
+if(args is ["--detail",var sourcePath,var outputPath])
+{
+    var source=Source.Load(sourcePath);
+    var coarse=Baker.Build(source,new());
+    var detailed=Baker.Build(source,new(Detail:true));
+    var point=new Vector3(283.76f,-95.39f,8.76f);
+    Console.WriteLine($"Coarse floor: {Elevation.Locate(coarse,point)}; detailed floor: {Elevation.Locate(detailed,point)}");
+    using var output=new FileStream(outputPath,FileMode.CreateNew,FileAccess.ReadWrite);
+    Cache.Write(output,detailed);output.Position=0;Cache.Read(output);
+    Console.WriteLine($"PNAV v2: {output.Length:N0} bytes");
+    return;
+}
+var detailDemo=Baker.Build(Source.Demo(),new(Detail:true));
+using(var detailBytes=new MemoryStream())
+{
+    Cache.Write(detailBytes,detailDemo);detailBytes.Position=0;
+    var copy=Cache.Read(detailBytes);
+    if(copy.Detail==null || copy.Detail.Length!=copy.Polygons.Length ||
+       !copy.Detail.SelectMany(d=>d.Vertices).SequenceEqual(detailDemo.Detail!.SelectMany(d=>d.Vertices)))
+        throw new Exception("Detail round trip failed.");
+}
 FolderChecks.Run();
 TimingChecks.Run();
 PreviewChecks.Run(null);
