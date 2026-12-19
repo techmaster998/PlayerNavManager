@@ -47,7 +47,8 @@ internal static class Diagnostics
             if(Routes.Find(copy,start,island,copy.Centers[start],copy.Centers[island]).Count!=0)
                 throw new InvalidDataException("Crossed disconnected regions.");
         }
-        return $"{input.Name}: {input.Faces.Length/3:N0} triangles, {copy.Polygons.Length:N0} polygons, " +
+        var heights=Elevation.Peaks(copy);
+        return $"Z presets: {string.Join(", ",heights)}. {input.Name}: {input.Faces.Length/3:N0} triangles, {copy.Polygons.Length:N0} polygons, " +
             $"{components.Count:N0} regions, {largest.Count:N0} in largest, {route.Count-2} portals, {stream.Length:N0} bytes, {elapsed} ms bake.";
     }
 }

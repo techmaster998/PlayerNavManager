@@ -1,0 +1,50 @@
+using System.Numerics;
+namespace PlayerNavManager.Navigation;
+
+internal static class Elevation
+{
+    // Find common, nearly horizontal surfaces by projected area. Peaks are
+    // suggested Z slices only, not game floor IDs or connectivity boundaries.
+    public static float[] Peaks(Surface mesh)
+    {
+        var buckets=new Dictionary<int,double>();
+        foreach(var p in mesh.Polygons)
+        {
+            var a=mesh.Vertices[p.Corners[0]];
+            for(int j=2;j<p.Corners.Length;j++)
+            {
+                var b=mesh.Vertices[p.Corners[j-1]];
+                var c=mesh.Vertices[p.Corners[j]];
+                if(Math.Max(a.Z,Math.Max(b.Z,c.Z))-Math.Min(a.Z,Math.Min(b.Z,c.Z))>.4f) continue;
+                int slot=(int)MathF.Round((a.Z+b.Z+c.Z)*2/3);
+                var area=Math.Abs(Vector3.Cross(b-a,c-a).Z)*.5;
+                buckets[slot]=buckets.GetValueOrDefault(slot)+area;
+            }
+        }
+        var peaks=new List<float>();
+        foreach(var pair in buckets.OrderByDescending(x=>x.Value))
+        {
+            float z=pair.Key*.5f;
+            if(pair.Value>=2 && peaks.All(h=>Math.Abs(h-z)>=1.5f)) peaks.Add(z);
+            if(peaks.Count==16) break;
+        }
+        return peaks.Order().ToArray();
+    }
+
+    public static float At(Surface mesh,int id,float x,float y)
+    {
+        int[] corners=mesh.Polygons[id].Corners;
+        var a=mesh.Vertices[corners[0]];
+        for(int j=2;j<corners.Length;j++)
+        {
+            var u=mesh.Vertices[corners[j-1]]-a;
+            var v=mesh.Vertices[corners[j]]-a;
+            float det=u.X*v.Y-u.Y*v.X;
+            if(Math.Abs(det)<1e-7f) continue;
+            float s=((x-a.X)*v.Y-(y-a.Y)*v.X)/det;
+            float t=(u.X*(y-a.Y)-u.Y*(x-a.X))/det;
+            if(s>=-.0001f && t>=-.0001f && s+t<=1.0001f) return a.Z+s*u.Z+t*v.Z;
+        }
+        return mesh.Centers[id].Z;
+    }
+}

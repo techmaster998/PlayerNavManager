@@ -1,4 +1,4 @@
-# PlayerNavManager 0.2.1
+# PlayerNavManager 0.2.2
 
 Private offline WinForms navigation prototype. The Installation tab remains read-only.
 Requires .NET 11 SDK on Windows and NuGet access on first restore for DotRecast.Recast 2026.3.1.
@@ -16,9 +16,11 @@ to zoom, Fit map to reset. Only the start region hides disconnected surfaces aft
 1. Open a Y-up collision OBJ. Opening automatically bakes using the displayed values.
    Triangles are recommended. Polygon faces are fan-triangulated. OBJ axes map to
    FFXI (X, Y, Z) = (OBJ X, -OBJ Z, -OBJ Y). Source files stay on your computer.
-2. Toggle collision wireframe and polygon edges. Z slice intersects polygons with a
-   +/-1 yalm band. The Z readout is approximate polygon center height. Overlapping
-   floors pick the last visible polygon. A slice filters display, not A* connectivity.
+2. The color key shows center Z across visible polygons. Suggested slices are common
+   flat elevations, not named floors. Select a preset to fit that band or set Z and
+   half-width manually. Polygons touching the band remain visible. Hover reports
+   interpolated Z. On overlapping surfaces the closest center elevation draws last
+   in slice mode. Use Fit map after changing filters. Routes still use all floors.
 3. Change settings and press Bake again. Winding reversal is for reversed source normals.
    Defaults are experimental. Verify stairs, clearance, walls, ledges and doors in game.
 4. Export a .pnav outside Windower and reopen it to compare routes. A cache has no

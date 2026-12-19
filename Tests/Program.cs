@@ -1,6 +1,12 @@
 using PlayerNavManager.Navigation;
 using System.Numerics;
 
+var levels=new Surface([new(0,0,0),new(10,0,0),new(0,10,0),
+    new(0,0,6),new(10,0,6),new(0,10,6)],
+    [new([0,1,2],[-1,-1,-1]),new([3,4,5],[-1,-1,-1]),new([0,4,2],[-1,-1,-1])]);
+if(!Elevation.Peaks(levels).SequenceEqual(new float[]{0,6}) ||
+   Math.Abs(Elevation.At(levels,2,5,2)-3)>.001f || Elevation.At(levels,1,5,2)!=6)
+    throw new Exception("Elevation detection failed.");
 var demo=Source.Demo();
 Console.WriteLine(Diagnostics.Run(demo));
 var wide=Baker.Resolution(1200,1200,20,.3f);

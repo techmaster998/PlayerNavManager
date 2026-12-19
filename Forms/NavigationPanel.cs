@@ -15,7 +15,10 @@ internal sealed class NavigationPanel : UserControl
     private readonly CheckBox mesh=new(){Text="Walkable surface",AutoSize=true,Checked=true};
     private readonly CheckBox edges=new(){Text="Polygon edges",AutoSize=true,Checked=true};
     private readonly CheckBox isolate=new(){Text="Only the start region",AutoSize=true};
-    private readonly CheckBox slice=new(){Text="Z slice  ±1",AutoSize=true};
+    private readonly CheckBox slice=new(){Text="Z slice",AutoSize=true};
+    private readonly CheckBox tint=new(){Text="Color by elevation",Checked=true,AutoSize=true};
+    private readonly ComboBox presets=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=229};
+    private readonly NumericUpDown band=Number(.1m,100,1,.25m);
     private readonly CheckBox flip=new(){Text="Reverse face winding",AutoSize=true};
     private readonly NumericUpDown level=Number(-100000,100000,0,.5m);
     private readonly NumericUpDown cell=Number(.1m,2,.3m,.05m);
@@ -65,9 +68,16 @@ internal sealed class NavigationPanel : UserControl
         var clear=new Button{Text="Clear route",AutoSize=true};
         Heading("Zone geometry"); Row(open,demo); side.Controls.Add(info);
         Heading("Layers");
-        foreach(var item in new[]{mesh,edges,wire,isolate}) side.Controls.Add(item);
+        foreach(var item in new[]{mesh,edges,wire,isolate,tint}) side.Controls.Add(item);
         slice.AutoSize=false;slice.Width=139;slice.Height=level.Height;level.Enabled=false;
-        Row(slice,level); Row(fit,clear);
+        side.Controls.Add(presets);
+        Row(slice,level); Field("Slice width  ±",band); Row(fit,clear);
+        presets.SelectionChangeCommitted+=(_,_)=>{
+            if(presets.SelectedIndex<1){slice.Checked=false;map.Fit();return;}
+            int index=presets.SelectedIndex;
+            level.Value=(decimal)peaks[index-1];slice.Checked=true;
+            presets.SelectedIndex=index;map.Fit();
+        };
         side.Controls.Add(new Label{Text="Wheel to zoom  ·  Right-drag to pan\nLeft-click twice to preview a route.",
             AutoSize=true,ForeColor=Color.DimGray,Margin=new Padding(3,6,0,2)});
         Heading("Bake settings");
@@ -76,8 +86,9 @@ internal sealed class NavigationPanel : UserControl
         side.Controls.Add(flip); Row(bake,save);
         side.Controls.Add(new Label{Text="Settings apply on bake. Export saves the last successful mesh.",
             MaximumSize=new Size(240,0),AutoSize=true,ForeColor=Color.DimGray});
-        foreach(var item in new[]{mesh,edges,wire,isolate,slice}) item.CheckedChanged+=(_,_)=>Layers();
-        level.ValueChanged+=(_,_)=>Layers();
+        foreach(var item in new[]{mesh,edges,wire,isolate,tint,slice}) item.CheckedChanged+=(_,_)=>Layers();
+        level.ValueChanged+=(_,_)=>{presets.SelectedIndex=-1;Layers();};
+        band.ValueChanged+=(_,_)=>Layers();
         map.Message+=s=>status.Text=s;
         map.LocationText+=s=>location.Text=s;
         fit.Click+=(_,_)=>map.Fit();clear.Click+=(_,_)=>map.ClearRoute();
@@ -90,9 +101,12 @@ internal sealed class NavigationPanel : UserControl
         save.Click+=(_,_)=>Export();
         Load+=async (_,_)=>{if(surface==null) await LoadMap(null);};
     }
+    private float[] peaks=[];
     private void Layers()
     {
-        level.Enabled=slice.Checked;
+        level.Enabled=band.Enabled=slice.Checked;
+        if(!slice.Checked && presets.Items.Count>0)presets.SelectedIndex=0;
+        map.Tint=tint.Checked;map.Band=(float)band.Value;
         map.Level=slice.Checked?(float)level.Value:null;
         map.ShowMesh=mesh.Checked;map.ShowSource=wire.Checked;map.ShowEdges=edges.Checked;
         map.Isolate=isolate.Checked;
@@ -137,6 +151,10 @@ internal sealed class NavigationPanel : UserControl
                 bool adjusted=res.Cell>config.Cell || res.Vertical>.1f;
                 info.Text+=$"\n{(adjusted?"Auto-fit":"Baked")}   XY {res.Cell:F2}   Z {res.Vertical:F2}";
             }
+            peaks=Elevation.Peaks(surface);
+            presets.Items.Clear();presets.Items.Add("All elevations");
+            foreach(float z in peaks) presets.Items.Add($"Suggested slice   Z {z:F1}");
+            presets.SelectedIndex=0;
             slice.Checked=false;isolate.Checked=false;wire.Checked=false;wire.Enabled=source!=null;
             mesh.Checked=true;
             map.SetData(surface,source);Layers();

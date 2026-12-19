@@ -19,6 +19,19 @@ internal sealed class MapView : Control
     private Bitmap? background;
     public bool ShowSource, ShowEdges=true, ShowMesh=true, Isolate;
     public float? Level;
+    public float Band=1;
+    public bool Tint=true;
+    private int[] order=[];
+    private float low,high;
+    private static readonly Color[] palette=[Color.FromArgb(114,91,192),Color.FromArgb(50,130,209),
+        Color.FromArgb(26,177,182),Color.FromArgb(234,184,69),Color.FromArgb(239,106,63)];
+    private static Color Shade(float fraction)
+    {
+        float t=Math.Clamp(fraction,0,1)*(palette.Length-1);
+        int i=Math.Min((int)t,palette.Length-2);
+        var a=palette[i];var b=palette[i+1];t-=i;
+        return Color.FromArgb((int)(a.R+(b.R-a.R)*t),(int)(a.G+(b.G-a.G)*t),(int)(a.B+(b.B-a.B)*t));
+    }
     public event Action<string>? Message;
     public event Action<string>? LocationText;
 
@@ -41,12 +54,20 @@ internal sealed class MapView : Control
     public void ClearRoute()
     {
         start=end=-1; path.Clear(); region=null;
-        Message?.Invoke("Click a blue floor to set the start.");
+        Message?.Invoke("Click a floor to set the start.");
         Redraw();
     }
     public void Fit()
     {
         if(mesh==null || Width<50 || Height<50) return;
+        if(Level!=null || (Isolate && region!=null))
+        {
+            var visible=Enumerable.Range(0,shapes.Length).Where(VisibleAt).SelectMany(i=>shapes[i]).ToArray();
+            if(visible.Length==0) { Message?.Invoke("No polygons in this slice."); return; }
+            bounds=RectangleF.FromLTRB(visible.Min(v=>v.X),visible.Min(v=>v.Y),visible.Max(v=>v.X),visible.Max(v=>v.Y));
+        }
+        else bounds=RectangleF.FromLTRB(mesh.Vertices.Min(v=>v.X),-mesh.Vertices.Max(v=>v.Y),
+            mesh.Vertices.Max(v=>v.X),-mesh.Vertices.Min(v=>v.Y));
         scale=Math.Clamp(Math.Min((Width-52)/Math.Max(.01f,bounds.Width),(Height-52)/Math.Max(.01f,bounds.Height)),.005f,400);
         ox=Width/2f-(bounds.Left+bounds.Width/2)*scale;
         oy=Height/2f-(bounds.Top+bounds.Height/2)*scale;
@@ -80,7 +101,7 @@ internal sealed class MapView : Control
         }
         float x=(e.X-ox)/scale,y=(oy-e.Y)/scale;
         int id=Hit(x,y);
-        LocationText?.Invoke($"X {x:F2}    Y {y:F2}"+(id<0?"":$"    Z ≈ {mesh!.Centers[id].Z:F2}    Polygon {id}"));
+        LocationText?.Invoke($"X {x:F2}    Y {y:F2}"+(id<0?"":$"    Z ≈ {Elevation.At(mesh!,id,x,y):F2}    Polygon {id}"));
     }
     private bool VisibleAt(int i)
     {
@@ -91,7 +112,7 @@ internal sealed class MapView : Control
         foreach(int corner in poly.Corners)
         {
             float z=mesh.Vertices[corner].Z;
-            below|=z<=height+1; above|=z>=height-1;
+            below|=z<=height+Band; above|=z>=height-Band;
         }
         return below&&above;
     }
@@ -99,8 +120,9 @@ internal sealed class MapView : Control
     private int Hit(float x,float y)
     {
         if(!ShowMesh) return -1;
-        for(int i=shapes.Length-1;i>=0;i--)
+        for(int k0=order.Length-1;k0>=0;k0--)
         {
+            int i=order[k0];
             var s=shapes[i];
             bool inside=false;
             for(int j=0,k=s.Length-1;j<s.Length;k=j++)
@@ -108,7 +130,7 @@ internal sealed class MapView : Control
                 var p=s[j]; var q=s[k];
                 if((p.Y > -y)!=(q.Y > -y) && x<(q.X-p.X)*(-y-p.Y)/(q.Y-p.Y)+p.X) inside=!inside;
             }
-            if(inside && VisibleAt(i)) return i;
+            if(inside && VisibleAt(i) && (Level is not float z || Math.Abs(Elevation.At(mesh!,i,x,y)-z)<=Band)) return i;
         }
         return -1;
     }
@@ -121,7 +143,7 @@ internal sealed class MapView : Control
         float x=(e.X-ox)/scale,y=(oy-e.Y)/scale;
         int id=Hit(x,y);
         if(id<0) { Message?.Invoke("Select a visible floor polygon."); return; }
-        var pos=new Vector3(x,y,mesh.Centers[id].Z);
+        var pos=new Vector3(x,y,Elevation.At(mesh,id,x,y));
         if(start<0 || end>=0)
         {
             start=id; a=pos; end=-1; path.Clear();
@@ -157,6 +179,20 @@ internal sealed class MapView : Control
         var g=e.Graphics;
         g.DrawImageUnscaled(background,0,0);
         g.SmoothingMode=SmoothingMode.AntiAlias;
+        if(Tint && ShowMesh && order.Length>0)
+        {
+            g.FillRectangle(Brushes.Black,10,10,207,43);
+            for(int i=0;i<192;i++)
+            {
+                using var pen=new Pen(Shade(i/191f));
+                g.DrawLine(pen,17+i,17,17+i,24);
+            }
+            g.DrawString($"Z {low:F1}",Font,Brushes.White,15,28);
+            string upper=$"{high:F1}";
+            g.DrawString(upper,Font,Brushes.White,209-g.MeasureString(upper,Font).Width,28);
+        }
+        if(Level is float z && path.Any(v=>Math.Abs(v.Z-z)>Band))
+            g.DrawString("Route extends outside slice",Font,Brushes.White,14,57);
         if(path.Count>1)
         {
             using var outline=new Pen(BackColor,5);
@@ -197,8 +233,8 @@ internal sealed class MapView : Control
             for(int i=0;i<f.Length;i+=3)
             {
                 int u=f[i]*3,w=f[i+1]*3,t=f[i+2]*3;
-                if(Level is float h && (Math.Min(v[u+1],Math.Min(v[w+1],v[t+1]))>1-h ||
-                    Math.Max(v[u+1],Math.Max(v[w+1],v[t+1]))< -1-h)) continue;
+                if(Level is float h && (Math.Min(v[u+1],Math.Min(v[w+1],v[t+1]))>Band-h ||
+                    Math.Max(v[u+1],Math.Max(v[w+1],v[t+1]))< -Band-h)) continue;
                 lines.StartFigure();
                 lines.AddLine(v[u],v[u+2],v[w],v[w+2]);
                 lines.AddLine(v[w],v[w+2],v[t],v[t+2]);
@@ -208,12 +244,19 @@ internal sealed class MapView : Control
             if(lines.PointCount>0) g.DrawPath(pen,lines);
         }
         if(!ShowMesh) return;
+        var ids=Enumerable.Range(0,shapes.Length).Where(VisibleAt);
+        order=(Level is float height ? ids.OrderByDescending(i=>Math.Abs(mesh!.Centers[i].Z-height)) :
+            ids.OrderByDescending(i=>mesh!.Centers[i].Z)).ToArray();
+        if(order.Length==0) return;
+        low=order.Min(i=>mesh!.Centers[i].Z);
+        high=order.Max(i=>mesh!.Centers[i].Z);
         using var fill=new SolidBrush(Color.FromArgb(ShowSource?158:235,40,134,196));
         using var border=new Pen(Color.FromArgb(130,211,250),0);
         using var edge=new Pen(Color.FromArgb(32,77,112),0);
-        for(int i=0;i<shapes.Length;i++)
+        foreach(int i in order)
         {
-            if(!VisibleAt(i)) continue;
+            if(Tint) fill.Color=Color.FromArgb(ShowSource?158:245,
+                Shade(high-low<.01f?.25f:(mesh!.Centers[i].Z-low)/(high-low)));
             var s=shapes[i];
             g.FillPolygon(fill,s);
             for(int j=0;j<s.Length;j++)
