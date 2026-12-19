@@ -1,4 +1,4 @@
-# PlayerNavManager 0.2.4
+# PlayerNavManager 0.2.5
 
 Private offline WinForms navigation prototype. Installation checks are read-only. Folder preferences are local to your Windows account.
 
@@ -16,6 +16,25 @@ Clear either field and save to restore the Windows default. Unavailable folders
 fall back to the normal file dialog. Preferences live in
 `%LOCALAPPDATA%\PlayerNavManager\folders.json` and survive Git pulls.
 Export still prompts for a filename. For Windower use the zone number, e.g. 231.pnav.
+
+## Batch bake
+
+Save both folders on Installation, set bake options on Navigation, then use
+Batch bake → Scan OBJ folder → Bake missing. The scan covers the top level
+only. Match by English zone name (ignoring punctuation, spaces and case)
+or a numeric ID, such as 231.obj. Check proposed filenames before baking.
+Duplicate IDs, unknown names, and existing outputs are skipped. Resolve a
+name manually by renaming the OBJ to its known zone ID. Move an older PNAV
+outside the output folder to rebake it. Run one Manager instance per folder.
+
+Jobs run one at a time. Each output must pass a PNAV read-back before it
+is moved into place. Hover over a failed row for details. Stop after current
+finishes that zone. Rescan to resume. A successful export validates the file
+structure only. Check stairs, disconnected floors and collision in game.
+
+Zone IDs and names are derived from Windower/Resources, resources_data/zones.lua.
+See [Windower-LICENSE.txt](Windower-LICENSE.txt) for redistribution terms.
+Keep that notice with any distributed build.
 
 ## First test
 

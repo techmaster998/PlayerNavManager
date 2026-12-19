@@ -1,0 +1,74 @@
+using System.Globalization;
+
+namespace PlayerNavManager.Navigation;
+
+internal sealed record BatchItem(string File,string? Output,string Status);
+
+internal static class Batch
+{
+    private static readonly Dictionary<string,int> Names=ReadNames();
+    private static string Key(string name) =>
+        new string(name.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
+
+    private static Dictionary<string,int> ReadNames()
+    {
+        using var input=new StreamReader(typeof(Batch).Assembly.GetManifestResourceStream("Zones.txt")!);
+        var names=new Dictionary<string,int>();
+        while(input.ReadLine() is string line)
+        {
+            var pair=line.Split('|');
+            int id=int.Parse(pair[0],CultureInfo.InvariantCulture);
+            string name=Key(pair[1]);
+            if(!names.TryAdd(name,id)) names[name]=0;
+            names[pair[0]]=id;
+        }
+        return names;
+    }
+
+    internal static int Match(string name)
+    {
+        if(name.All(char.IsAsciiDigit) && int.TryParse(name,out int n))
+            return Names.GetValueOrDefault(n.ToString(CultureInfo.InvariantCulture));
+        var key=Key(name);
+        if(key.All(char.IsAsciiDigit)) return 0;
+        return Names.GetValueOrDefault(key);
+    }
+
+    internal static BatchItem[] Scan(string input,string output)
+    {
+        if(!Directory.Exists(input) || !Directory.Exists(output))
+            throw new DirectoryNotFoundException("Save existing OBJ and PNAV folders on Installation first.");
+        var files=Directory.EnumerateFiles(input)
+            .Where(f=>Path.GetExtension(f).Equals(".obj",StringComparison.OrdinalIgnoreCase))
+            .OrderBy(f=>f,StringComparer.OrdinalIgnoreCase)
+            .Select(f=>(File:f,Id:Match(Path.GetFileNameWithoutExtension(f)))).ToArray();
+        var counts=files.GroupBy(f=>f.Id).ToDictionary(g=>g.Key,g=>g.Count());
+        return files.Select(f=>{
+            if(f.Id==0) return new BatchItem(f.File,null,"Unknown name");
+            string target=Path.Combine(output,$"{f.Id}.pnav");
+            string status=counts[f.Id]>1 ? "Duplicate zone" : File.Exists(target) ? "Already exists" : "Ready";
+            return new BatchItem(f.File,target,status);
+        }).ToArray();
+    }
+
+    internal static string Bake(BatchItem item,Settings config)
+    {
+        if(item.Status!="Ready" || item.Output==null) throw new InvalidOperationException("Not queued.");
+        if(File.Exists(item.Output)) return "Already exists";
+        var mesh=Baker.Build(Source.Load(item.File),config);
+        string temp=item.Output+"."+Guid.NewGuid().ToString("N")+".tmp";
+        try
+        {
+            using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None))
+            {
+                Cache.Write(stream,mesh);
+                if(stream.Length>2000000) throw new InvalidDataException("Exceeds addon size limit.");
+                stream.Position=0;
+                Cache.Read(stream);
+            }
+            File.Move(temp,item.Output,false);
+            return $"Saved · {mesh.Polygons.Length:N0} polygons";
+        }
+        finally { if(File.Exists(temp)) File.Delete(temp); }
+    }
+}

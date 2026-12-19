@@ -36,6 +36,9 @@ internal sealed class NavigationPanel : UserControl
     private Surface? surface;
     private string name="";
     private bool busy;
+    internal bool Busy => busy;
+    internal Settings BakeSettings() => new((float)cell.Value,(float)radius.Value,(float)height.Value,
+        (float)climb.Value,(float)slope.Value,flip.Checked,filter.Checked);
     private static NumericUpDown Number(decimal lo,decimal hi,decimal value,decimal step)=>
         new(){Minimum=lo,Maximum=hi,Increment=step,DecimalPlaces=step<1?2:0,Value=value,Width=83};
     private void Heading(string title)
@@ -121,8 +124,7 @@ internal sealed class NavigationPanel : UserControl
     {
         if(busy)return;
         busy=true;side.Enabled=false;UseWaitCursor=true;
-        var config=new Settings((float)cell.Value,(float)radius.Value,(float)height.Value,
-            (float)climb.Value,(float)slope.Value,flip.Checked,filter.Checked);
+        var config=BakeSettings();
         status.Text="Preparing local geometry…";
         try
         {

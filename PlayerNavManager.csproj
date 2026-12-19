@@ -5,10 +5,12 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>0.2.4</Version>
+    <Version>0.2.5</Version>
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="Tests/**/*.cs" />
+    <EmbeddedResource Include="Navigation/Zones.txt" LogicalName="Zones.txt" />
+    <None Update="Windower-LICENSE.txt" CopyToPublishDirectory="PreserveNewest" />
     <PackageReference Include="DotRecast.Recast" Version="2026.3.1" />
   </ItemGroup>
 </Project>

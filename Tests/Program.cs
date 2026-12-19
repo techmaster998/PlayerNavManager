@@ -2,6 +2,7 @@ using PlayerNavManager.Navigation;
 using System.Numerics;
 
 FolderChecks.Run();
+BatchChecks.Run(args);
 var levels=new Surface([new(0,0,0),new(10,0,0),new(0,10,0),
     new(0,0,6),new(10,0,6),new(0,10,6)],
     [new([0,1,2],[-1,-1,-1]),new([3,4,5],[-1,-1,-1]),new([0,4,2],[-1,-1,-1])]);
@@ -59,5 +60,5 @@ if(args is ["--road",var path])
        Routes.Find(city,from.Id,to.Id,a,b).Count<2)
         throw new Exception("Northern San d'Oria road disconnected or missing.");
 }
-else foreach(string file in args) Console.WriteLine(Diagnostics.Run(Source.Load(file)));
+else if(args is not ["--batch",_,_]) foreach(string file in args) Console.WriteLine(Diagnostics.Run(Source.Load(file)));
 Console.WriteLine("All checks passed.");

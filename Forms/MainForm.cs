@@ -6,7 +6,7 @@ internal sealed class MainForm : Form
     private readonly TextBox details = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical };
     public MainForm()
     {
-        Text = "PlayerNav Manager v0.2.4";
+        Text = "PlayerNav Manager v0.2.5";
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(1180, 790);
         MinimumSize = new Size(880, 560);
@@ -37,7 +37,8 @@ internal sealed class MainForm : Form
         buttons.Controls.AddRange(new Control[] { refresh, browse });
         layout.Controls.Add(buttons, 0, 3);
         var panel = new NavigationPanel();
-        layout.Controls.Add(new FolderPanel(panel.Folders, () => paths.Text, value => panel.Folders = value), 0, 4);
+        var batch = new BatchPanel(panel);
+        layout.Controls.Add(new FolderPanel(panel.Folders, () => paths.Text, value => { panel.Folders = value; batch.ResetFolders(); }), 0, 4);
         layout.Controls.Add(details, 0, 5);
         var tabs = new TabControl { Dock = DockStyle.Fill };
         var navigation = new TabPage("Navigation");
@@ -46,6 +47,15 @@ internal sealed class MainForm : Form
         inspector.Controls.Add(layout);
         tabs.TabPages.Add(navigation);
         tabs.TabPages.Add(inspector);
+        var queue = new TabPage("Batch bake");
+        queue.Controls.Add(batch);
+        tabs.TabPages.Add(queue);
+        FormClosing += (_, e) =>
+        {
+            if (!batch.Running || e.CloseReason != CloseReason.UserClosing) return;
+            e.Cancel = true;
+            MessageBox.Show(this, "Choose Stop after current and wait for this zone to finish before closing.");
+        };
         Controls.Add(tabs);
         paths.SelectionChangeCommitted += (_, _) => RefreshStatus();
         RefreshStatus();
