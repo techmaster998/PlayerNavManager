@@ -90,16 +90,21 @@ internal static class Baker
         {
             (cell,vertical)=Resolution(hi.X-lo.X,hi.Z-lo.Z,hi.Y-lo.Y,s.Cell);
             
-            probe?.Mark("CONFIG",FormattableString.Invariant($"cell={cell}; vertical={vertical}; grid_x={Math.Ceiling((hi.X-lo.X)/cell)}; grid_y={Math.Ceiling((hi.Z-lo.Z)/cell)}; detail={s.Detail}"));
-            result = BakeRecovery.Contours((partition,error)=>{
+            result = BakeRecovery.Contours((partition,error,attemptCell)=>{
+                cell=attemptCell;
+                probe?.Mark("CONFIG",FormattableString.Invariant($"cell={cell}; vertical={vertical}; grid_x={Math.Ceiling((hi.X-lo.X)/cell)}; grid_y={Math.Ceiling((hi.Z-lo.Z)/cell)}; detail={s.Detail}; partition={partition}; error={error}"));
                 var cfg = new RcConfig(partition,cell,vertical,s.Slope,s.Height,s.Radius,s.Climb,
                     4,12,12,error,6,6,1,true,true,true,new RcAreaModification(1),s.Detail);
                 var builderConfig=new RcBuilderConfig(cfg,lo,hi);
-                return input==null ? DirectRecast.Build(compact,faces,builderConfig) : new RcBuilder().Build(input,builderConfig,false);
-            },probe);
+                var attempt=input==null ? DirectRecast.Build(compact,faces,builderConfig) : new RcBuilder().Build(input,builderConfig,false);
+                if(attempt.Mesh.npolys>=32768 || attempt.Mesh.nverts>=65535)
+                    throw new InvalidDataException($"Too many polygons or vertices: {attempt.Mesh.npolys} polygons; {attempt.Mesh.nverts} vertices.");
+                if(attempt.Mesh.npolys==0) throw new InvalidDataException("No walkable areas. Check face winding and clearance.");
+                return attempt;
+            },cell,probe);
         }
         catch(Exception ex) when(probe!=null && (ex is InvalidDataException ||
-            ex.Message.Contains("Bad outline",StringComparison.OrdinalIgnoreCase)))
+            BakeRecovery.ContourFailure(ex) || BakeRecovery.ComplexityFailure(ex)))
         {
             probe.Mark("GEOMETRY_FAILURE",ex.Message);
             try { GeometryProfile.Report(compact,faces,probe.Mark); }
