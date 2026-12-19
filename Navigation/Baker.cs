@@ -66,16 +66,20 @@ internal static class Baker
             used[i]=k++;
         }
         for(int i=0;i<faces.Length;i++) faces[i]=used[faces[i]];
+        probe?.Mark("COMPACT_GEOMETRY",$"vertices={compact.Length/3}; triangles={faces.Length/3}");
         var input = new RcSampleInputGeomProvider(compact, faces);
         var lo = input.GetMeshBoundsMin();
         var hi = input.GetMeshBoundsMax();
-        probe?.Mark("PREPARE",FormattableString.Invariant($"width={hi.X-lo.X}; depth={hi.Z-lo.Z}; height={hi.Y-lo.Y}; compact_vertices={compact.Length/3}"));
+        probe?.Mark("INPUT_PROVIDER",FormattableString.Invariant($"width={hi.X-lo.X}; depth={hi.Z-lo.Z}; height={hi.Y-lo.Y}; compact_vertices={compact.Length/3}"));
         var (cell,vertical)=Resolution(hi.X-lo.X,hi.Z-lo.Z,hi.Y-lo.Y,s.Cell);
         var cfg = new RcConfig(RcPartition.WATERSHED,cell,vertical,s.Slope,s.Height,s.Radius,s.Climb,
             4,12,12,1.1f,6,6,1,true,true,true,new RcAreaModification(1),s.Detail);
         probe?.Mark("CONFIG",FormattableString.Invariant($"cell={cell}; vertical={vertical}; grid_x={Math.Ceiling((hi.X-lo.X)/cell)}; grid_y={Math.Ceiling((hi.Z-lo.Z)/cell)}; detail={s.Detail}"));
         var result = new RcBuilder().Build(input,new RcBuilderConfig(cfg,lo,hi),false);
         probe?.Mark("RECAST_BUILD");
+        if(probe!=null)
+            foreach(var tick in result.Context.ToList().OrderBy(t=>t.Key,StringComparer.Ordinal))
+                probe.Telemetry(tick.Key,tick.Ticks/(double)TimeSpan.TicksPerMillisecond);
         var m = result.Mesh;
         if (m.npolys == 0) throw new InvalidDataException("No walkable areas. Check face winding and clearance.");
         if (m.npolys >= 32768 || m.nverts >= 65535) throw new InvalidDataException("Too many polygons or vertices. Increase cell size.");
