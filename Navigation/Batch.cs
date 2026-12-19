@@ -2,7 +2,7 @@ using System.Globalization;
 
 namespace PlayerNavManager.Navigation;
 
-internal sealed record BatchItem(string File,string? Output,string Status);
+internal sealed record BatchItem(string File,string? Output,string Status,bool Upgrade=false);
 
 internal static class Batch
 {
@@ -47,7 +47,7 @@ internal static class Batch
         return Names.GetValueOrDefault(key);
     }
 
-    internal static BatchItem[] Scan(string input,string output)
+    internal static BatchItem[] Scan(string input,string output,bool upgrade=false)
     {
         if(!Directory.Exists(input) || !Directory.Exists(output))
             throw new DirectoryNotFoundException("Save existing OBJ and PNAV folders on Installation first.");
@@ -61,14 +61,27 @@ internal static class Batch
             string target=Path.Combine(output,FileName(f.Id));
             string legacy=Path.Combine(output,$"{f.Id}.pnav");
             string status=counts[f.Id]>1 ? "Duplicate zone" : File.Exists(target) ? "Already exists" : File.Exists(legacy) ? "Numeric file exists" : "Ready";
+            if(upgrade && counts[f.Id]==1 && (File.Exists(target)||File.Exists(legacy)))
+            {
+                string existing=File.Exists(target)?target:legacy;
+                if(IsV1(existing)) return new BatchItem(f.File,existing,"Ready",true);
+            }
             return new BatchItem(f.File,target,status);
         }).ToArray();
+    }
+
+    private static bool IsV1(string path)
+    {
+        try { using var r=new BinaryReader(File.OpenRead(path)); return r.ReadBytes(4).AsSpan().SequenceEqual("PNAV"u8) && r.ReadUInt16()==1; }
+        catch(IOException) { return false; }
+        catch(UnauthorizedAccessException) { return false; }
     }
 
     internal static string Bake(BatchItem item,Settings config)
     {
         if(item.Status!="Ready" || item.Output==null) throw new InvalidOperationException("Not queued.");
-        if(File.Exists(item.Output)) return "Already exists";
+        if(item.Upgrade && (!config.Detail || !IsV1(item.Output))) return "Upgrade skipped";
+        if(!item.Upgrade && File.Exists(item.Output)) return "Already exists";
         var mesh=Baker.Build(Source.Load(item.File),config);
         string temp=item.Output+"."+Guid.NewGuid().ToString("N")+".tmp";
         try
@@ -80,7 +93,8 @@ internal static class Batch
                 stream.Position=0;
                 Cache.Read(stream);
             }
-            File.Move(temp,item.Output,false);
+            if(item.Upgrade && !IsV1(item.Output)) return "Upgrade skipped";
+            File.Move(temp,item.Output,item.Upgrade);
             return $"Saved · {mesh.Polygons.Length:N0} polygons";
         }
         finally { if(File.Exists(temp)) File.Delete(temp); }

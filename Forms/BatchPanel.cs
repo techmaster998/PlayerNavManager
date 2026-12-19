@@ -8,6 +8,8 @@ internal sealed class BatchPanel : UserControl
     readonly Button scan=new(){Text="Scan OBJ folder",AutoSize=true};
     readonly Button run=new(){Text="Bake missing",AutoSize=true,Enabled=false};
     readonly Button stop=new(){Text="Stop after current",AutoSize=true,Enabled=false};
+    readonly NumericUpDown workers=new(){Minimum=1,Maximum=Math.Min(8,Math.Max(1,Environment.ProcessorCount)),Value=Math.Min(2,Environment.ProcessorCount),Width=50};
+    readonly CheckBox upgrade=new(){Text="Upgrade v1 to v2",AutoSize=true};
     readonly Label status=new(){AutoSize=true,Text="Save both default folders on Installation, then scan."};
     readonly Label paths=new(){AutoSize=true};
     readonly ProgressBar progress=new(){Dock=DockStyle.Fill};
@@ -25,9 +27,9 @@ internal sealed class BatchPanel : UserControl
         grid.RowStyles.Add(new(SizeType.Absolute,22));
         grid.RowStyles.Add(new(SizeType.Percent,100));
         var buttons=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true};
-        buttons.Controls.AddRange([scan,run,stop]);
+        buttons.Controls.AddRange([scan,run,stop,new Label{Text="Workers",AutoSize=true},workers,upgrade]);
         grid.Controls.Add(paths,0,0);
-        grid.Controls.Add(new Label{Text="Uses Navigation bake settings. Only missing zones will be written. Existing files are kept.",AutoSize=true},0,1);
+        grid.Controls.Add(new Label{Text="Uses Navigation bake settings. Missing zones are baked; optional v1 upgrade preserves files until validated.",AutoSize=true},0,1);
         grid.Controls.Add(buttons,0,2);
         grid.Controls.Add(status,0,3);
         grid.Controls.Add(clock,0,4);
@@ -39,7 +41,8 @@ internal sealed class BatchPanel : UserControl
         Controls.Add(grid);
         scan.Click+=(_,_)=>Scan();
         run.Click+=async (_,_)=>await Run();
-        stop.Click+=(_,_)=>{ stopping=true; clock.StopAfterCurrent(); stop.Enabled=false; status.Text="Stopping after this zone…"; };
+        stop.Click+=(_,_)=>{ stopping=true; clock.StopAfterCurrent(); stop.Enabled=false; status.Text="Stopping after active zones…"; };
+        upgrade.CheckedChanged+=(_,_)=>ResetFolders();
         ResetFolders();
     }
 
@@ -57,7 +60,7 @@ internal sealed class BatchPanel : UserControl
         ResetFolders();
         try
         {
-            items=Batch.Scan(navigation.Folders.Obj,navigation.Folders.Output);
+            items=Batch.Scan(navigation.Folders.Obj,navigation.Folders.Output,upgrade.Checked);
             foreach(var item in items)
                 list.Items.Add(new ListViewItem(new[]{Path.GetFileName(item.File),Path.GetFileName(item.Output)??"—",item.Status}));
             int n=items.Count(i=>i.Status=="Ready");
@@ -72,47 +75,51 @@ internal sealed class BatchPanel : UserControl
     {
         if(Running || navigation.Busy) { status.Text="Wait for the current bake to finish."; return; }
         var config=navigation.BakeSettings();
-        var queue=items.Where(i=>i.Status=="Ready").Select(i=>(i.File,Units:BakeTime.Weight(i.File))).ToArray();
+        if(upgrade.Checked && !config.Detail) { status.Text="Enable experimental terrain detail on Navigation first."; return; }
+        var queue=items.Select((item,index)=>(item,index)).Where(x=>x.item.Status=="Ready").ToArray();
+        int count=(int)workers.Value, next=0,active=0,saved=0,failed=0;
         var timing=navigation.Timing;
-        Running=true; stopping=false; scan.Enabled=run.Enabled=false; stop.Enabled=true;
+        Running=true; stopping=false; scan.Enabled=run.Enabled=workers.Enabled=upgrade.Enabled=false; stop.Enabled=true;
         var tabs=(TabControl)Parent!.Parent!;
         tabs.Selecting+=Stay;
-        int saved=0,failed=0;
         clock.Begin();
-        try
+        void Update()
         {
-            for(int i=0;i<items.Length && !stopping;i++)
+            status.Text=$"{progress.Value} / {queue.Length} · {active} active · {saved} saved · {failed} failed";
+            double remaining=queue.Skip(next).Sum(q=>timing.Estimate(q.item.File,BakeTime.Weight(q.item.File),config));
+            clock.Next(0,stopping?0:remaining/count);
+        }
+        async Task Worker()
+        {
+            while(!stopping && next<queue.Length)
             {
-                var item=items[i];
-                if(item.Status!="Ready") continue;
-                var job=queue[progress.Value];
-                clock.Next(timing.Estimate(job.File,job.Units,config),
-                    queue.Skip(progress.Value+1).Sum(q=>timing.Estimate(q.File,q.Units,config)));
-                var row=list.Items[i];
-                row.EnsureVisible();
+                var (item,index)=queue[next++];
+                var row=list.Items[index];
                 row.SubItems[2].Text="Baking…";
-                status.Text=$"{progress.Value+1} / {progress.Maximum}    {Path.GetFileName(item.File)}";
+                var watch=System.Diagnostics.Stopwatch.StartNew();
+                double units=BakeTime.Weight(item.File);
+                active++; Update();
                 try
                 {
                     string result=await Task.Run(()=>Batch.Bake(item,config));
                     row.SubItems[2].Text=result;
-                    if(result.StartsWith("Saved"))
-                    {
-                        saved++;
-                        timing.Record(job.File,job.Units,config,clock.ActiveSeconds());
-                    }
+                    if(result.StartsWith("Saved")) { saved++; timing.Record(item.File,units,config,watch.Elapsed.TotalSeconds); }
                 }
                 catch(Exception ex)
                 {
                     row.ToolTipText=row.SubItems[2].Text="Failed · "+ex.Message;
                     failed++;
                 }
-                row.SubItems[2].Text+=$" · {clock.ActiveSeconds():0.0} s";
-                progress.Value++;
+                row.SubItems[2].Text+=$" · {watch.Elapsed.TotalSeconds:0.0} s";
+                active--; progress.Value++; Update();
             }
-            status.Text=$"{(stopping?"Stopped":"Finished")} · {saved} saved · {failed} failed · {items.Length-saved-failed} skipped or pending. Scan again to resume.";
         }
-        finally { clock.End(stopping?"Stopped":"Finished"); tabs.Selecting-=Stay; Running=false; scan.Enabled=true; stop.Enabled=false; }
+        try
+        {
+            await Task.WhenAll(Enumerable.Range(0,count).Select(_=>Worker()));
+            status.Text=$"{(stopping?"Stopped":"Finished")} · {saved} saved · {failed} failed · Scan again to resume.";
+        }
+        finally { clock.End(stopping?"Stopped":"Finished"); tabs.Selecting-=Stay; Running=false; scan.Enabled=workers.Enabled=upgrade.Enabled=true; stop.Enabled=false; }
         void Stay(object? sender,TabControlCancelEventArgs e) => e.Cancel=e.TabPage!=Parent;
     }
 }
