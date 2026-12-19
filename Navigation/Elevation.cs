@@ -32,6 +32,9 @@ internal static class Elevation
     }
 
     public static float At(Surface mesh,int id,float x,float y)
+        => Sample(mesh,id,x,y) ?? mesh.Centers[id].Z;
+
+    private static float? Sample(Surface mesh,int id,float x,float y)
     {
         int[] corners=mesh.Polygons[id].Corners;
         var a=mesh.Vertices[corners[0]];
@@ -43,8 +46,22 @@ internal static class Elevation
             if(Math.Abs(det)<1e-7f) continue;
             float s=((x-a.X)*v.Y-(y-a.Y)*v.X)/det;
             float t=(u.X*(y-a.Y)-u.Y*(x-a.X))/det;
-            if(s>=-.0001f && t>=-.0001f && s+t<=1.0001f) return a.Z+s*u.Z+t*v.Z;
+            if(s>=-.00001f && t>=-.00001f && s+t<=1.00001f) return a.Z+s*u.Z+t*v.Z;
         }
-        return mesh.Centers[id].Z;
+        return null;
+    }
+
+    // Match the addon at the requested XYZ. No XY snapping or center fallback.
+    public static (int Id,float Z) Locate(Surface mesh,Vector3 point)
+    {
+        int id=-1;
+        float best=1.25f, floor=float.NaN;
+        for(int i=0;i<mesh.Polygons.Length;i++)
+        {
+            if(Sample(mesh,i,point.X,point.Y) is not float z) continue;
+            float delta=Math.Abs(point.Z-z);
+            if(delta<best) { best=delta; floor=z; id=i; }
+        }
+        return (id,floor);
     }
 }

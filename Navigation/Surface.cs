@@ -4,6 +4,7 @@ namespace PlayerNavManager.Navigation;
 internal record Poly(int[] Corners,int[] Links);
 internal sealed class Surface(Vector3[] vertices,Poly[] polygons)
 {
+    public Source? Input { get; init; }
     public (float Cell, float Vertical)? BakeResolution { get; init; }
     public Vector3[] Vertices { get; } = vertices;
     public Poly[] Polygons { get; } = polygons;

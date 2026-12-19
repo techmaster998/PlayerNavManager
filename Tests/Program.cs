@@ -7,6 +7,10 @@ var levels=new Surface([new(0,0,0),new(10,0,0),new(0,10,0),
 if(!Elevation.Peaks(levels).SequenceEqual(new float[]{0,6}) ||
    Math.Abs(Elevation.At(levels,2,5,2)-3)>.001f || Elevation.At(levels,1,5,2)!=6)
     throw new Exception("Elevation detection failed.");
+if(Elevation.Locate(levels,new(1,1,6)).Id!=1 ||
+   Elevation.Locate(levels,new(20,20,0)).Id!=-1 ||
+   Elevation.Locate(levels,new(1,1,3)).Id!=-1)
+    throw new Exception("Floor selection failed.");
 var demo=Source.Demo();
 Console.WriteLine(Diagnostics.Run(demo));
 var wide=Baker.Resolution(1200,1200,20,.3f);
@@ -28,5 +32,31 @@ bytes.SetLength(bytes.Length-1);
 bytes.Position=0;
 try { Cache.Read(bytes); throw new Exception("Accepted a truncated file."); }
 catch(EndOfStreamException) {}
-foreach(string file in args) Console.WriteLine(Diagnostics.Run(Source.Load(file)));
+if(args is ["--road",var path])
+{
+    using var stream=new MemoryStream();
+    if(Path.GetExtension(path).Equals(".obj",StringComparison.OrdinalIgnoreCase))
+    {
+        var raw=Source.Load(path);
+        var baked=Baker.Build(raw,new());
+        if(baked.Input?.Faces.Length!=131573*3 || raw.Faces.Length!=1859263*3)
+            throw new Exception("Unexpected terrain layer selection.");
+        Cache.Write(stream,baked);
+    }
+    else
+    {
+        using var input=File.OpenRead(path);
+        input.CopyTo(stream);
+    }
+    stream.Position=0;
+    var city=Cache.Read(stream);
+    Vector3 a=new(60.734f,25.63f,0), b=new(101.02f,-7.41f,-.2f);
+    var from=Elevation.Locate(city,a);
+    var to=Elevation.Locate(city,b);
+    Console.WriteLine($"Road floors {from} to {to}");
+    if(from.Id<0 || to.Id<0 || Math.Abs(from.Z-a.Z)>.5f || Math.Abs(to.Z-b.Z)>.5f ||
+       Routes.Find(city,from.Id,to.Id,a,b).Count<2)
+        throw new Exception("Northern San d'Oria road disconnected or missing.");
+}
+else foreach(string file in args) Console.WriteLine(Diagnostics.Run(Source.Load(file)));
 Console.WriteLine("All checks passed.");

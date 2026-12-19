@@ -19,6 +19,7 @@ internal sealed class NavigationPanel : UserControl
     private readonly CheckBox tint=new(){Text="Color by elevation",Checked=true,AutoSize=true};
     private readonly ComboBox presets=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=229};
     private readonly NumericUpDown band=Number(.1m,100,1,.25m);
+    private readonly CheckBox filter=new(){Text="Filter known terrain overlays",AutoSize=true,Checked=true};
     private readonly CheckBox flip=new(){Text="Reverse face winding",AutoSize=true};
     private readonly NumericUpDown level=Number(-100000,100000,0,.5m);
     private readonly NumericUpDown cell=Number(.1m,2,.3m,.05m);
@@ -83,7 +84,7 @@ internal sealed class NavigationPanel : UserControl
         Heading("Bake settings");
         Field("Cell size",cell);Field("Agent radius",radius);Field("Agent height",height);
         Field("Max step",climb);Field("Slope limit (°)",slope);
-        side.Controls.Add(flip); Row(bake,save);
+        side.Controls.Add(filter);side.Controls.Add(flip); Row(bake,save);
         side.Controls.Add(new Label{Text="Settings apply on bake. Export saves the last successful mesh.",
             MaximumSize=new Size(240,0),AutoSize=true,ForeColor=Color.DimGray});
         foreach(var item in new[]{mesh,edges,wire,isolate,tint,slice}) item.CheckedChanged+=(_,_)=>Layers();
@@ -117,7 +118,7 @@ internal sealed class NavigationPanel : UserControl
         if(busy)return;
         busy=true;side.Enabled=false;UseWaitCursor=true;
         var config=new Settings((float)cell.Value,(float)radius.Value,(float)height.Value,
-            (float)climb.Value,(float)slope.Value,flip.Checked);
+            (float)climb.Value,(float)slope.Value,flip.Checked,filter.Checked);
         status.Text="Preparing local geometry…";
         try
         {
@@ -151,13 +152,15 @@ internal sealed class NavigationPanel : UserControl
                 bool adjusted=res.Cell>config.Cell || res.Vertical>.1f;
                 info.Text+=$"\n{(adjusted?"Auto-fit":"Baked")}   XY {res.Cell:F2}   Z {res.Vertical:F2}";
             }
+            if(surface.Input is { } used && used!=source)
+                info.Text+=$"\nTerrain filtered · {used.Faces.Length/3:N0} triangles used";
             peaks=Elevation.Peaks(surface);
             presets.Items.Clear();presets.Items.Add("All elevations");
             foreach(float z in peaks) presets.Items.Add($"Suggested slice   Z {z:F1}");
             presets.SelectedIndex=0;
             slice.Checked=false;isolate.Checked=false;wire.Checked=false;wire.Enabled=source!=null;
             mesh.Checked=true;
-            map.SetData(surface,source);Layers();
+            map.SetData(surface,surface.Input);Layers();
         }
         catch(Exception ex)
         {

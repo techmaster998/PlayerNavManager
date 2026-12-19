@@ -67,7 +67,7 @@ internal sealed record Source(string Name, float[] Vertices, int[] Faces)
 }
 
 internal record Settings(float Cell=.3f, float Radius=.6f, float Height=1.8f, float Climb=.5f,
-    float Slope=45, bool Reverse=false);
+    float Slope=45, bool Reverse=false, bool FilterLayers=true);
 
 internal static class Baker
 {
@@ -91,6 +91,7 @@ internal static class Baker
 
     public static Surface Build(Source source, Settings s)
     {
+        if(s.FilterLayers) source=CollisionLayers.ForBake(source);
         var faces = (int[])source.Faces.Clone();
         if (s.Reverse)
             for (int i=0;i<faces.Length;i+=3) (faces[i],faces[i+2])=(faces[i+2],faces[i]);
@@ -132,6 +133,6 @@ internal static class Baker
             }
             polygons[i]=new(ids.ToArray(),neighbors.ToArray());
         }
-        return new(vertices,polygons) { BakeResolution=(cell,vertical) };
+        return new(vertices,polygons) { Input=source, BakeResolution=(cell,vertical) };
     }
 }
