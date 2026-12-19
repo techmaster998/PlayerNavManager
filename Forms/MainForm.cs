@@ -50,6 +50,9 @@ internal sealed class MainForm : Form
         var queue = new TabPage("Batch bake");
         queue.Controls.Add(batch);
         tabs.TabPages.Add(queue);
+        var world = new TabPage("World Connectivity");
+        world.Controls.Add(new WorldAuditPanel(() => paths.Text, () => panel.Folders.Output));
+        tabs.TabPages.Add(world);
         FormClosing += (_, e) =>
         {
             if (!batch.Running || e.CloseReason != CloseReason.UserClosing) return;
