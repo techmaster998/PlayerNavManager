@@ -2,6 +2,7 @@ using PlayerNavManager.Navigation;
 using System.Numerics;
 
 FolderChecks.Run();
+TimingChecks.Run();
 PreviewChecks.Run(null);
 if(args is ["--preview",var objPath]) { PreviewChecks.Run(objPath);return; }
 BatchChecks.Run(args);

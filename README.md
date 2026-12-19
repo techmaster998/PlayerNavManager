@@ -1,4 +1,4 @@
-# PlayerNavManager 0.3.2
+# PlayerNavManager 0.3.3
 
 Private offline WinForms navigation prototype. Installation checks are read-only. Folder preferences are local to your Windows account.
 
@@ -56,6 +56,18 @@ To locate yourself, set PNAV output to PlayerNav’s data folder. In game run
 and click Load snapshot. Choose You, Mark or an NPC and use Recenter.
 The newest matching points file beside the opened file or in the output folder
 wins. Repeat the command and reload to refresh. Pins can appear over other floors.
+
+## Bake timers
+
+The Navigation footer shows elapsed time and estimated remaining time while
+opening or rebaking an OBJ. Batch bake shows those times for the whole queue
+above the progress bar and records actual seconds per zone in the list.
+Stop after current switches the estimate to the active zone alone.
+
+Estimates start from OBJ sizes and adjust to successful bakes in this session.
+Cached opens, failures and skipped zones do not train the estimate. Geometry
+and resolution can make similar files take different amounts of time.
+If a bake runs over its estimate the clock keeps counting elapsed time.
 
 ## Batch bake
 

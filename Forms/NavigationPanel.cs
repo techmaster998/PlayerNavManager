@@ -45,6 +45,8 @@ internal sealed class NavigationPanel : UserControl
     private Surface? surface;
     private string name="";
     private bool busy;
+    internal readonly BakeTime Timing=new();
+    private readonly BakeClock clock=new();
     internal bool Busy => busy;
     internal Settings BakeSettings() => new((float)cell.Value,(float)radius.Value,(float)height.Value,
         (float)climb.Value,(float)slope.Value,flip.Checked,filter.Checked);
@@ -66,12 +68,14 @@ internal sealed class NavigationPanel : UserControl
     public NavigationPanel()
     {
         Dock=DockStyle.Fill;
-        var grid=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=2,Padding=new Padding(6)};
+        var grid=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=3,Padding=new Padding(6)};
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute,292));
         grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
         grid.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         grid.RowStyles.Add(new RowStyle(SizeType.Absolute,39));
-        grid.Controls.Add(side,0,0);grid.SetRowSpan(side,2);
+        grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+        grid.Controls.Add(clock,1,2);
+        grid.Controls.Add(side,0,0);grid.SetRowSpan(side,3);
         grid.Controls.Add(map,1,0);
         var bar=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=2,RowCount=1,Margin=Padding.Empty};
         bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,54));
@@ -163,6 +167,11 @@ internal sealed class NavigationPanel : UserControl
         busy=true;side.Enabled=false;UseWaitCursor=true;
         var config=BakeSettings();
         status.Text="Preparing local geometry…";
+        bool timed=file!=null && !Path.GetExtension(file).Equals(".pnav",StringComparison.OrdinalIgnoreCase);
+        double units=timed?BakeTime.Weight(file!):0;
+        if(timed) { clock.Begin();clock.Next(Timing.Estimate(file!,units,config)); }
+        else clock.Text="";
+        string outcome="Failed";
         try
         {
             var timer=Stopwatch.StartNew();
@@ -195,6 +204,12 @@ internal sealed class NavigationPanel : UserControl
                 return (input,output,measure.Length,choices:MapChoice.Build(output,ids),note);
             });
             if(IsDisposed)return;
+            if(timed)
+            {
+                bool cached=result.note=="Loaded from cache";
+                outcome=cached?"Loaded from cache":"Bake complete";
+                if(!cached) Timing.Record(file!,units,config,clock.ActiveSeconds());
+            }
             source=result.input; surface=result.output;
             if(existing==null) opened=file;
             markers.Items.Clear();map.Landmarks=[];map.Selected=null;
@@ -224,6 +239,7 @@ internal sealed class NavigationPanel : UserControl
         }
         catch(Exception ex)
         {
+            outcome="Failed";
             if(!IsDisposed)
             {
                 status.Text="Load failed. Previous preview retained.";
@@ -232,6 +248,7 @@ internal sealed class NavigationPanel : UserControl
         }
         finally
         {
+            if(timed && !IsDisposed) clock.End(outcome);
             busy=false;
             if(!IsDisposed) { side.Enabled=true;bake.Enabled=source!=null;save.Enabled=surface!=null;UseWaitCursor=false; }
         }
