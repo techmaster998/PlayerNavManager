@@ -4,7 +4,11 @@ on:
     branches: [Feature-Testing]
     paths-ignore:
       - PlayerNavManager.exe
+      - '**/*.md'
   workflow_dispatch:
+concurrency:
+  group: manager-build-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: write
 jobs:
@@ -12,6 +16,13 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+      - name: Cache NuGet packages
+        uses: actions/cache@v4
+        with:
+          path: ~/.nuget/packages
+          key: nuget-${{ runner.os }}-${{ hashFiles('**/*.csproj', '**/NuGet.Config', '**/Directory.Packages.props') }}
+          restore-keys: |
+            nuget-${{ runner.os }}-
       - uses: actions/setup-dotnet@v4
         with:
           dotnet-version: '11.0.x'
@@ -20,12 +31,15 @@ jobs:
       - run: dotnet publish PlayerNavManager.csproj -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o publish
       - uses: actions/upload-artifact@v4
         with:
-          name: PlayerNavManager-0.3.4-win-x64
+          name: PlayerNavManager-win-x64
           path: publish/
+          compression-level: 0
       - name: Publish verified executable to branch
         if: github.ref == 'refs/heads/Feature-Testing'
         shell: pwsh
         run: |
+          git fetch origin Feature-Testing
+          if ((git rev-parse HEAD) -ne (git rev-parse origin/Feature-Testing)) { Write-Host 'Newer commit exists; skipping stale publication.'; exit 0 }
           Copy-Item publish/PlayerNavManager.exe PlayerNavManager.exe -Force
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
