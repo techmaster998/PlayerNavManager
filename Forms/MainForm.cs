@@ -6,15 +6,16 @@ internal sealed class MainForm : Form
     private readonly TextBox details = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical };
     public MainForm()
     {
-        Text = "PlayerNav Manager v0.2.3";
+        Text = "PlayerNav Manager v0.2.4";
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(1180, 790);
         MinimumSize = new Size(880, 560);
-        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 1, RowCount = 5 };
+        var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 1, RowCount = 6 };
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 44));
+        layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.Controls.Add(new Label { Text = "PlayerNav Manager | Development utility", Dock = DockStyle.Fill, Font = new Font(Font, FontStyle.Bold) }, 0, 0);
         layout.Controls.Add(new Label { Text = "PlayerNav installation directory", Dock = DockStyle.Fill }, 0, 1);
@@ -35,10 +36,12 @@ internal sealed class MainForm : Form
         };
         buttons.Controls.AddRange(new Control[] { refresh, browse });
         layout.Controls.Add(buttons, 0, 3);
-        layout.Controls.Add(details, 0, 4);
+        var panel = new NavigationPanel();
+        layout.Controls.Add(new FolderPanel(panel.Folders, () => paths.Text, value => panel.Folders = value), 0, 4);
+        layout.Controls.Add(details, 0, 5);
         var tabs = new TabControl { Dock = DockStyle.Fill };
         var navigation = new TabPage("Navigation");
-        navigation.Controls.Add(new NavigationPanel());
+        navigation.Controls.Add(panel);
         var inspector = new TabPage("Installation");
         inspector.Controls.Add(layout);
         tabs.TabPages.Add(navigation);

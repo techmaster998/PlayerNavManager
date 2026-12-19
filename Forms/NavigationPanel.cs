@@ -1,3 +1,4 @@
+using PlayerNavManager.Services;
 using System.Diagnostics;
 using PlayerNavManager.Navigation;
 
@@ -5,6 +6,8 @@ namespace PlayerNavManager.Forms;
 
 internal sealed class NavigationPanel : UserControl
 {
+    [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
+    internal FolderDefaults Folders { get; set; } = FolderDefaults.Load(FolderDefaults.SettingsFile);
     private readonly MapView map=new();
     private readonly Label info=new(){AutoSize=true,MaximumSize=new Size(252,0)};
     private readonly Label status=new(){Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true};
@@ -94,7 +97,8 @@ internal sealed class NavigationPanel : UserControl
         map.LocationText+=s=>location.Text=s;
         fit.Click+=(_,_)=>map.Fit();clear.Click+=(_,_)=>map.ClearRoute();
         open.Click+=async (_,_)=>{
-            using var dialog=new OpenFileDialog{Filter="Zone geometry|*.obj;*.pnav|Wavefront OBJ|*.obj|Navigation cache|*.pnav"};
+            using var dialog=new OpenFileDialog{InitialDirectory=FolderDefaults.Available(Folders.Obj),
+                RestoreDirectory=true, Filter="Zone geometry|*.obj;*.pnav|Wavefront OBJ|*.obj|Navigation cache|*.pnav"};
             if(dialog.ShowDialog(this)==DialogResult.OK) await LoadMap(dialog.FileName);
         };
         demo.Click+=async (_,_)=>await LoadMap(null);
@@ -179,7 +183,8 @@ internal sealed class NavigationPanel : UserControl
     private void Export()
     {
         if(surface==null)return;
-        using var dialog=new SaveFileDialog{Filter="Navigation cache|*.pnav",DefaultExt="pnav",
+        using var dialog=new SaveFileDialog{InitialDirectory=FolderDefaults.Available(Folders.Output),
+            RestoreDirectory=true, OverwritePrompt=true, Filter="Navigation cache|*.pnav",DefaultExt="pnav",
             FileName=Path.GetFileNameWithoutExtension(name)+".pnav"};
         if(dialog.ShowDialog(this)!=DialogResult.OK)return;
         try

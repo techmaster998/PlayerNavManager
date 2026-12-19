@@ -1,11 +1,21 @@
-# PlayerNavManager 0.2.3
+# PlayerNavManager 0.2.4
 
-Private offline WinForms navigation prototype. The Installation tab remains read-only.
+Private offline WinForms navigation prototype. Installation checks are read-only. Folder preferences are local to your Windows account.
 
 Close the Manager before pulling `Feature-Testing` in GitHub Desktop. Open the repository folder and double-click `PlayerNavManager.exe`. This Windows x64 build uses the installed .NET 11 Desktop Runtime and includes DotRecast. No terminal or build step is needed.
 
 Building from source requires the .NET 11 SDK on Windows and NuGet access on first restore for DotRecast.Recast 2026.3.1.
 Run from this repository with `dotnet run --project PlayerNavManager.csproj`.
+
+## Default folders
+
+On Installation, choose OBJ source and PNAV output, then select Save folders.
+Use PlayerNav data folder fills the output path from the installation selected above.
+Open OBJ / PNAV and Export .pnav use these starting folders immediately.
+Clear either field and save to restore the Windows default. Unavailable folders
+fall back to the normal file dialog. Preferences live in
+`%LOCALAPPDATA%\PlayerNavManager\folders.json` and survive Git pulls.
+Export still prompts for a filename. For Windower use the zone number, e.g. 231.pnav.
 
 ## First test
 
