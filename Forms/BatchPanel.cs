@@ -41,7 +41,7 @@ internal sealed class BatchPanel : UserControl
         Controls.Add(grid);
         scan.Click+=(_,_)=>Scan();
         run.Click+=async (_,_)=>await Run();
-        stop.Click+=(_,_)=>{ stopping=true; clock.StopAfterCurrent(); stop.Enabled=false; status.Text="Stopping after active zones…"; };
+        stop.Click+=(_,_)=>{ stopping=true; clock.RefreshEstimate(); stop.Enabled=false; status.Text="Stopping after active zones…"; };
         upgrade.CheckedChanged+=(_,_)=>ResetFolders();
         ResetFolders();
     }
@@ -82,12 +82,13 @@ internal sealed class BatchPanel : UserControl
         Running=true; stopping=false; scan.Enabled=run.Enabled=workers.Enabled=upgrade.Enabled=false; stop.Enabled=true;
         var tabs=(TabControl)Parent!.Parent!;
         tabs.Selecting+=Stay;
-        clock.Begin();
+        var activeJobs=new Dictionary<int,(double Estimate,System.Diagnostics.Stopwatch Watch)>();
+        var weights=queue.Select(q=>BakeTime.Weight(q.item.File)).ToArray();
+        clock.BeginParallel(()=>BakeTime.ParallelRemaining(count,activeJobs.Values.Select(a=>Math.Max(0,a.Estimate-a.Watch.Elapsed.TotalSeconds)),stopping?Enumerable.Empty<double>():queue.Skip(next).Select((q,i)=>timing.Estimate(q.item.File,weights[next+i],config))));
         void Update()
         {
             status.Text=$"{progress.Value} / {queue.Length} · {active} active · {saved} saved · {failed} failed";
-            double remaining=queue.Skip(next).Sum(q=>timing.Estimate(q.item.File,BakeTime.Weight(q.item.File),config));
-            clock.Next(0,stopping?0:remaining/count);
+            clock.RefreshEstimate();
         }
         async Task Worker()
         {
@@ -98,6 +99,7 @@ internal sealed class BatchPanel : UserControl
                 row.SubItems[2].Text="Baking…";
                 var watch=System.Diagnostics.Stopwatch.StartNew();
                 double units=BakeTime.Weight(item.File);
+                activeJobs[index]=(timing.Estimate(item.File,units,config),watch);
                 active++; Update();
                 try
                 {
@@ -111,6 +113,7 @@ internal sealed class BatchPanel : UserControl
                     failed++;
                 }
                 row.SubItems[2].Text+=$" · {watch.Elapsed.TotalSeconds:0.0} s";
+                activeJobs.Remove(index);
                 active--; progress.Value++; Update();
             }
         }

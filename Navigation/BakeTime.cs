@@ -19,6 +19,18 @@ internal sealed class BakeTime
         seconds+=elapsed;weight+=units;
         known[(path,units,settings)]=elapsed;
     }
+    // Simulate dispatching queued jobs to the next available worker.
+    internal static double ParallelRemaining(int workers,IEnumerable<double> active,IEnumerable<double> queued)
+    {
+        var slots=active.Select(x=>Math.Max(0,x)).ToList();
+        while(slots.Count<Math.Max(1,workers)) slots.Add(0);
+        foreach(double estimate in queued)
+        {
+            int i=slots.IndexOf(slots.Min());
+            slots[i]+=Math.Max(0,estimate);
+        }
+        return slots.Max();
+    }
     internal static string Duration(double seconds)
     {
         long s=(long)Math.Max(0,seconds);
