@@ -1,0 +1,226 @@
+using System.Drawing.Drawing2D;
+using System.Numerics;
+using PlayerNavManager.Navigation;
+
+namespace PlayerNavManager.Forms;
+
+internal sealed class MapView : Control
+{
+    private Surface? mesh;
+    private Source? source;
+    private PointF[][] shapes=[];
+    private RectangleF bounds;
+    private float scale=1, ox, oy;
+    private Point? drag;
+    private int start=-1, end=-1;
+    private Vector3 a,b;
+    private List<Vector3> path=[];
+    private HashSet<int>? region;
+    private Bitmap? background;
+    public bool ShowSource, ShowEdges=true, ShowMesh=true, Isolate;
+    public float? Level;
+    public event Action<string>? Message;
+    public event Action<string>? LocationText;
+
+    public MapView()
+    {
+        DoubleBuffered=true;
+        BackColor=Color.FromArgb(15,24,37);
+        Dock=DockStyle.Fill;
+        Cursor=Cursors.Cross;
+        ResizeRedraw=true;
+    }
+    public void SetData(Surface m, Source? original)
+    {
+        mesh=m; source=original;
+        shapes=m.Polygons.Select(p=>p.Corners.Select(i=>new PointF(m.Vertices[i].X,-m.Vertices[i].Y)).ToArray()).ToArray();
+        bounds=RectangleF.FromLTRB(m.Vertices.Min(v=>v.X),-m.Vertices.Max(v=>v.Y),
+            m.Vertices.Max(v=>v.X),-m.Vertices.Min(v=>v.Y));
+        ClearRoute(); Fit();
+    }
+    public void ClearRoute()
+    {
+        start=end=-1; path.Clear(); region=null;
+        Message?.Invoke("Click a blue floor to set the start.");
+        Redraw();
+    }
+    public void Fit()
+    {
+        if(mesh==null || Width<50 || Height<50) return;
+        scale=Math.Clamp(Math.Min((Width-52)/Math.Max(.01f,bounds.Width),(Height-52)/Math.Max(.01f,bounds.Height)),.005f,400);
+        ox=Width/2f-(bounds.Left+bounds.Width/2)*scale;
+        oy=Height/2f-(bounds.Top+bounds.Height/2)*scale;
+        Redraw();
+    }
+    public void Redraw()
+    {
+        background?.Dispose(); background=null; Invalidate();
+    }
+    protected override void Dispose(bool disposing)
+    {
+        if(disposing) background?.Dispose();
+        base.Dispose(disposing);
+    }
+    protected override void OnResize(EventArgs e)
+    {
+        base.OnResize(e); Fit(); Redraw();
+    }
+    protected override void OnMouseWheel(MouseEventArgs e)
+    {
+        float next=Math.Clamp(scale*MathF.Pow(1.2f,e.Delta/120f),.005f,400);
+        ox=e.X-(e.X-ox)*next/scale; oy=e.Y-(e.Y-oy)*next/scale;
+        scale=next; Redraw();
+    }
+    protected override void OnMouseUp(MouseEventArgs e) { drag=null; Capture=false; Cursor=Cursors.Cross; }
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        if(drag is Point last && e.Button!=MouseButtons.None)
+        {
+            ox+=e.X-last.X; oy+=e.Y-last.Y; drag=e.Location; Redraw();
+        }
+        float x=(e.X-ox)/scale,y=(oy-e.Y)/scale;
+        int id=Hit(x,y);
+        LocationText?.Invoke($"X {x:F2}    Y {y:F2}"+(id<0?"":$"    Z ≈ {mesh!.Centers[id].Z:F2}    Polygon {id}"));
+    }
+    private bool VisibleAt(int i)
+    {
+        if(Isolate && region!=null && !region.Contains(i)) return false;
+        if(Level is not float height) return true;
+        var poly=mesh!.Polygons[i];
+        bool below=false,above=false;
+        foreach(int corner in poly.Corners)
+        {
+            float z=mesh.Vertices[corner].Z;
+            below|=z<=height+1; above|=z>=height-1;
+        }
+        return below&&above;
+    }
+    // Polygon order matches the paint order for overlapping floors.
+    private int Hit(float x,float y)
+    {
+        if(!ShowMesh) return -1;
+        for(int i=shapes.Length-1;i>=0;i--)
+        {
+            var s=shapes[i];
+            bool inside=false;
+            for(int j=0,k=s.Length-1;j<s.Length;k=j++)
+            {
+                var p=s[j]; var q=s[k];
+                if((p.Y > -y)!=(q.Y > -y) && x<(q.X-p.X)*(-y-p.Y)/(q.Y-p.Y)+p.X) inside=!inside;
+            }
+            if(inside && VisibleAt(i)) return i;
+        }
+        return -1;
+    }
+    protected override void OnMouseDown(MouseEventArgs e)
+    {
+        Focus();
+        if(e.Button is MouseButtons.Right or MouseButtons.Middle)
+        { drag=e.Location; Capture=true; Cursor=Cursors.Hand; return; }
+        if(mesh==null || e.Button!=MouseButtons.Left) return;
+        float x=(e.X-ox)/scale,y=(oy-e.Y)/scale;
+        int id=Hit(x,y);
+        if(id<0) { Message?.Invoke("Select a visible floor polygon."); return; }
+        var pos=new Vector3(x,y,mesh.Centers[id].Z);
+        if(start<0 || end>=0)
+        {
+            start=id; a=pos; end=-1; path.Clear();
+            region=[id];
+            var q=new Queue<int>(); q.Enqueue(id);
+            while(q.TryDequeue(out int current))
+                foreach(int n in mesh.Polygons[current].Links)
+                    if(n>=0 && region.Add(n)) q.Enqueue(n);
+            Message?.Invoke($"Region: {region.Count:N0} polygons. Click a destination.");
+            Redraw();
+        }
+        else
+        {
+            end=id; b=pos;
+            path=Routes.Find(mesh,start,end,a,b);
+            float distance=0;
+            for(int i=1;i<path.Count;i++) distance+=Vector3.Distance(path[i-1],path[i]);
+            Message?.Invoke(path.Count==0 ? "Disconnected floors. No route." :
+                $"A*   {path.Count-2:N0} crossings   /   ≈ {distance:F1} yalms");
+            Invalidate();
+        }
+    }
+    private PointF ScreenPoint(Vector3 v)=>new(ox+scale*v.X,oy-scale*v.Y);
+    protected override void OnPaint(PaintEventArgs e)
+    {
+        if(mesh==null || Width<1 || Height<1) return;
+        if(background==null)
+        {
+            background=new Bitmap(Width,Height);
+            using var layer=Graphics.FromImage(background);
+            DrawLayers(layer);
+        }
+        var g=e.Graphics;
+        g.DrawImageUnscaled(background,0,0);
+        g.SmoothingMode=SmoothingMode.AntiAlias;
+        if(path.Count>1)
+        {
+            using var outline=new Pen(BackColor,5);
+            using var route=new Pen(Color.FromArgb(93,255,177),2.8f);
+            var pts=path.Select(ScreenPoint).ToArray();
+            g.DrawLines(outline,pts); g.DrawLines(route,pts);
+        }
+        if(start>=0) Pin(g,ScreenPoint(a),"A",Color.Aquamarine);
+        if(end>=0) Pin(g,ScreenPoint(b),"B",Color.Gold);
+        float units=MathF.Pow(10,MathF.Floor(MathF.Log10(100/scale)));
+        if(units*scale<20) units*=5;
+        else if(units*scale<50) units*=2;
+        g.DrawLine(Pens.White,16,Height-16,16+units*scale,Height-16);
+        g.DrawString($"{units:G3} yalms",Font,Brushes.White,14,Height-38);
+    }
+    private void Pin(Graphics g,PointF p,string label,Color color)
+    {
+        using var brush=new SolidBrush(color);
+        g.FillEllipse(brush,p.X-10,p.Y-10,20,20);
+        g.DrawEllipse(Pens.Black,p.X-10,p.Y-10,20,20);
+        TextRenderer.DrawText(g,label,Font,new Rectangle((int)p.X-10,(int)p.Y-10,20,20),Color.Black,
+            TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPadding);
+    }
+    private void DrawLayers(Graphics g)
+    {
+        g.Clear(BackColor);
+        using var grid=new Pen(Color.FromArgb(27,41,58));
+        float step=scale*MathF.Pow(10,MathF.Ceiling(MathF.Log10(32/scale)));
+        for(float x=ox%step;x<Width;x+=step) g.DrawLine(grid,x,0,x,Height);
+        for(float y=oy%step;y<Height;y+=step) g.DrawLine(grid,0,y,Width,y);
+        using var transform=new Matrix(scale,0,0,scale,ox,oy);
+        g.Transform=transform;
+        if(ShowSource && source!=null)
+        {
+            using var pen=new Pen(Color.FromArgb(124,139,155),0);
+            using var lines=new GraphicsPath();
+            var v=source.Vertices; var f=source.Faces;
+            for(int i=0;i<f.Length;i+=3)
+            {
+                int u=f[i]*3,w=f[i+1]*3,t=f[i+2]*3;
+                if(Level is float h && (Math.Min(v[u+1],Math.Min(v[w+1],v[t+1]))>1-h ||
+                    Math.Max(v[u+1],Math.Max(v[w+1],v[t+1]))< -1-h)) continue;
+                lines.StartFigure();
+                lines.AddLine(v[u],v[u+2],v[w],v[w+2]);
+                lines.AddLine(v[w],v[w+2],v[t],v[t+2]);
+                lines.CloseFigure();
+                if(lines.PointCount>8192) { g.DrawPath(pen,lines); lines.Reset(); }
+            }
+            if(lines.PointCount>0) g.DrawPath(pen,lines);
+        }
+        if(!ShowMesh) return;
+        using var fill=new SolidBrush(Color.FromArgb(ShowSource?158:235,40,134,196));
+        using var border=new Pen(Color.FromArgb(130,211,250),0);
+        using var edge=new Pen(Color.FromArgb(32,77,112),0);
+        for(int i=0;i<shapes.Length;i++)
+        {
+            if(!VisibleAt(i)) continue;
+            var s=shapes[i];
+            g.FillPolygon(fill,s);
+            for(int j=0;j<s.Length;j++)
+            {
+                bool outer=mesh!.Polygons[i].Links[j]<0;
+                if(outer||ShowEdges) g.DrawLine(outer?border:edge,s[j],s[(j+1)%s.Length]);
+            }
+        }
+    }
+}

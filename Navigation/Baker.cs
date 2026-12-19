@@ -1,0 +1,111 @@
+using System.Globalization;
+using System.Numerics;
+using DotRecast.Recast;
+using DotRecast.Recast.Geom;
+
+namespace PlayerNavManager.Navigation;
+
+internal sealed record Source(string Name, float[] Vertices, int[] Faces)
+{
+    public static Source Load(string path)
+    {
+        var vertices = new List<float>();
+        var faces = new List<int>();
+        int lineNo = 0;
+        foreach (var line in File.ReadLines(path))
+        {
+            lineNo++;
+            var t = line.AsSpan().TrimStart();
+            if (t.Length < 2 || !char.IsWhiteSpace(t[1]) || t[0] is not ('v' or 'f')) continue;
+            var fields = line.Split('#')[0].Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries);
+            if (fields.Length < 4) throw new InvalidDataException($"Incomplete OBJ record at line {lineNo}.");
+            if (fields[0] == "v")
+            {
+                for (int j = 1; j <= 3; ++j)
+                {
+                    float v = float.Parse(fields[j], CultureInfo.InvariantCulture);
+                    if (!float.IsFinite(v) || Math.Abs(v)>100000) throw new InvalidDataException($"Bad vertex at {lineNo}.");
+                    vertices.Add(v);
+                }
+            }
+            else
+            {
+                int Index(string token)
+                {
+                    int i = int.Parse(token.Split('/')[0], CultureInfo.InvariantCulture);
+                    i = i < 0 ? vertices.Count / 3 + i : i - 1;
+                    if ((uint)i >= vertices.Count / 3) throw new InvalidDataException($"Bad face at {lineNo}.");
+                    return i;
+                }
+                int first = Index(fields[1]), prev = Index(fields[2]);
+                for (int j = 3; j < fields.Length; j++)
+                {
+                    int next = Index(fields[j]);
+                    faces.Add(first); faces.Add(prev); faces.Add(next); prev = next;
+                }
+            }
+        }
+        if (faces.Count == 0) throw new InvalidDataException("No OBJ faces found.");
+        return new(Path.GetFileName(path), vertices.ToArray(), faces.ToArray());
+    }
+
+    public static Source Demo()
+    {
+        var v = new List<float>();
+        var f = new List<int>();
+        void Floor(float left, float top, float right, float bottom)
+        {
+            int n = v.Count / 3;
+            v.AddRange([left,0,top, left,0,bottom, right,0,bottom, right,0,top]);
+            f.AddRange([n,n+1,n+2,n,n+2,n+3]);
+        }
+        Floor(-24,-14,-8,14); Floor(8,-14,24,14);
+        Floor(-8,-12,8,-6); Floor(-8,6,8,12);
+        Floor(-4,-2,4,2); // intentionally disconnected island
+        return new("Practice rooms", v.ToArray(), f.ToArray());
+    }
+}
+
+internal record Settings(float Cell=.3f, float Radius=.6f, float Height=1.8f, float Climb=.5f,
+    float Slope=45, bool Reverse=false);
+
+internal static class Baker
+{
+    public static Surface Build(Source source, Settings s)
+    {
+        var faces = (int[])source.Faces.Clone();
+        if (s.Reverse)
+            for (int i=0;i<faces.Length;i+=3) (faces[i],faces[i+2])=(faces[i+2],faces[i]);
+        var input = new RcSampleInputGeomProvider(source.Vertices, faces);
+        var lo = input.GetMeshBoundsMin();
+        var hi = input.GetMeshBoundsMax();
+        if ((hi.X-lo.X)*(hi.Z-lo.Z)/(s.Cell*s.Cell)>9000000 ||
+            Math.Max(hi.X-lo.X,hi.Z-lo.Z)/s.Cell>16000 || hi.Y-lo.Y>400)
+            throw new InvalidDataException("Bounds exceed the single-mesh limit. Increase cell size or crop the OBJ.");
+        var cfg = new RcConfig(RcPartition.WATERSHED, s.Cell,.1f,s.Slope,s.Height,s.Radius,s.Climb,
+            4,12,12,1.1f,6,6,1,true,true,true,new RcAreaModification(1),false);
+        var result = new RcBuilder().Build(input,new RcBuilderConfig(cfg,lo,hi),false);
+        var m = result.Mesh;
+        if (m.npolys == 0) throw new InvalidDataException("No walkable areas. Check face winding and clearance.");
+        if (m.npolys >= 32768 || m.nverts >= 65535) throw new InvalidDataException("Too many polygons or vertices. Increase cell size.");
+        var vertices = new Vector3[m.nverts];
+        for (int i=0; i<m.nverts; i++)
+            vertices[i] = new(m.bmin.X+m.verts[3*i]*m.cs,-(m.bmin.Z+m.verts[3*i+2]*m.cs),
+                -(m.bmin.Y+m.verts[3*i+1]*m.ch));
+        var polygons = new Poly[m.npolys];
+        for (int i=0;i<polygons.Length;i++)
+        {
+            int offset=i*2*m.nvp;
+            var ids=new List<int>();
+            var neighbors=new List<int>();
+            for (int j=0;j<m.nvp && m.polys[offset+j]!=65535;j++)
+            {
+                ids.Add(m.polys[offset+j]);
+                int adj=m.polys[offset+m.nvp+j];
+                neighbors.Add(adj>=0 && adj<m.npolys ? adj : -1);
+            }
+            polygons[i]=new(ids.ToArray(),neighbors.ToArray());
+        }
+        return new(vertices,polygons);
+    }
+}

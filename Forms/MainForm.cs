@@ -6,10 +6,10 @@ internal sealed class MainForm : Form
     private readonly TextBox details = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical };
     public MainForm()
     {
-        Text = "PlayerNav Manager v0.1.0";
+        Text = "PlayerNav Manager v0.2.0";
         StartPosition = FormStartPosition.CenterScreen;
-        ClientSize = new Size(760, 380);
-        MinimumSize = new Size(560, 320);
+        ClientSize = new Size(1180, 790);
+        MinimumSize = new Size(880, 560);
         var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 1, RowCount = 5 };
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
@@ -18,10 +18,11 @@ internal sealed class MainForm : Form
         layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
         layout.Controls.Add(new Label { Text = "PlayerNav Manager | Development utility", Dock = DockStyle.Fill, Font = new Font(Font, FontStyle.Bold) }, 0, 0);
         layout.Controls.Add(new Label { Text = "PlayerNav installation directory", Dock = DockStyle.Fill }, 0, 1);
-        var live = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Windower4", "addons", "PlayerNav");
+        var live = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Windower", "addons", "PlayerNav");
+        var legacy = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ProgramFilesX86), "Windower4", "addons", "PlayerNav");
         var test = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "PlayerNav-Test", "PlayerNav");
-        paths.Items.AddRange(new object[] { live, test });
-        paths.Text = Directory.Exists(live) ? live : test;
+        paths.Items.AddRange(new object[] { live, legacy, test });
+        paths.Text = Directory.Exists(live) ? live : Directory.Exists(legacy) ? legacy : test;
         layout.Controls.Add(paths, 0, 2);
         var buttons = new FlowLayoutPanel { Dock = DockStyle.Fill };
         var refresh = new Button { Text = "Refresh status", AutoSize = true };
@@ -35,7 +36,14 @@ internal sealed class MainForm : Form
         buttons.Controls.AddRange(new Control[] { refresh, browse });
         layout.Controls.Add(buttons, 0, 3);
         layout.Controls.Add(details, 0, 4);
-        Controls.Add(layout);
+        var tabs = new TabControl { Dock = DockStyle.Fill };
+        var navigation = new TabPage("Navigation");
+        navigation.Controls.Add(new NavigationPanel());
+        var inspector = new TabPage("Installation");
+        inspector.Controls.Add(layout);
+        tabs.TabPages.Add(navigation);
+        tabs.TabPages.Add(inspector);
+        Controls.Add(tabs);
         paths.SelectionChangeCommitted += (_, _) => RefreshStatus();
         RefreshStatus();
     }

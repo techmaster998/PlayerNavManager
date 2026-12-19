@@ -1,2 +1,44 @@
-# PlayerNavManager
-Private C# WinForms development and testing utility for PlayerNav.
+# PlayerNavManager 0.2.0
+
+Private offline WinForms navigation prototype. The Installation tab remains read-only.
+Requires .NET 11 SDK on Windows and NuGet access on first restore for DotRecast.Recast 2026.3.1.
+Run from this repository with `dotnet run --project PlayerNavManager.csproj`.
+
+## First test
+
+The practice map has two rooms, two passages, and an isolated center island.
+Click in the left room, then in the right room. The green A* route should go around the gap.
+Click a room and then the island to test the disconnected case. Right-drag to pan, scroll
+to zoom, Fit map to reset. Only the start region hides disconnected surfaces after picking A.
+
+## Local collision data
+
+1. Open a Y-up collision OBJ. Opening automatically bakes using the displayed values.
+   Triangles are recommended. Polygon faces are fan-triangulated. OBJ axes map to
+   FFXI (X, Y, Z) = (OBJ X, -OBJ Z, -OBJ Y). Source files stay on your computer.
+2. Toggle collision wireframe and polygon edges. Z slice intersects polygons with a
+   +/-1 yalm band. The Z readout is approximate polygon center height. Overlapping
+   floors pick the last visible polygon. A slice filters display, not A* connectivity.
+3. Change settings and press Bake again. Winding reversal is for reversed source normals.
+   Defaults are experimental. Verify stairs, clearance, walls, ledges and doors in game.
+4. Export a .pnav outside Windower and reopen it to compare routes. A cache has no
+   original triangles. Reopen the OBJ to rebake. PlayerNav Lua still reads its existing
+   geometry file. It does not yet consume PNAV. The manager never updates the addon.
+
+## Scope
+
+Single-mesh offline Recast bake, convex polygon A* using centroid to shared-edge
+midpoint cost, no funnel smoothing or special links yet. Mesh limits are 9 million
+raster cells, fewer than 32768 polygons and 65535 vertices. No painting or telemetry.
+The demo and Tomb are for validation, not proof of collision accuracy.
+
+PNAV v1 is experimental. Little endian PNAV magic, uint16 version, vertex count and
+polygon count, then float32 XYZ vertices, then per polygon a byte corner count,
+uint16 vertex IDs and uint16 neighbor IDs in edge order (65535 = boundary).
+No zone ID or source data. Keep your original OBJ.
+
+## Regression tests
+
+Run `dotnet run --project Tests/GeometryChecks.csproj` for the synthetic mesh, or
+append `-- "C:\Maps\King Ranperre's Tomb.obj"` for a local file. Checks include
+serialization round-trip, portal agreement, connectivity and truncated file rejection.
