@@ -6,6 +6,10 @@ namespace PlayerNavManager.Forms;
 
 internal sealed class MapView : Control
 {
+    private readonly Orbit camera=new();
+    internal bool ThreeD;
+    internal HashSet<int>? Selection;
+    private bool rotating;
     private Surface? mesh;
     private Source? source;
     private PointF[][] shapes=[];
@@ -60,7 +64,12 @@ internal sealed class MapView : Control
     public void Fit()
     {
         if(mesh==null || Width<50 || Height<50) return;
-        if(Level!=null || (Isolate && region!=null))
+        if(ThreeD)
+        {
+            camera.Fit(mesh,Enumerable.Range(0,shapes.Length).Where(VisibleAt));
+            Redraw(); return;
+        }
+        if(Selection!=null || Level!=null || (Isolate && region!=null))
         {
             var visible=Enumerable.Range(0,shapes.Length).Where(VisibleAt).SelectMany(i=>shapes[i]).ToArray();
             if(visible.Length==0) { Message?.Invoke("No polygons in this slice."); return; }
@@ -88,16 +97,36 @@ internal sealed class MapView : Control
     }
     protected override void OnMouseWheel(MouseEventArgs e)
     {
+        if(ThreeD)
+        {
+            float zoom=Math.Clamp(camera.Scale*MathF.Pow(1.2f,e.Delta/120f),.1f,150);
+            Vector2 cursor=new(e.X-Width*.5f,e.Y-Height*.5f);
+            camera.Pan=cursor-(cursor-camera.Pan)*(zoom/camera.Scale);
+            camera.Scale=zoom; Redraw(); return;
+        }
         float next=Math.Clamp(scale*MathF.Pow(1.2f,e.Delta/120f),.005f,400);
         ox=e.X-(e.X-ox)*next/scale; oy=e.Y-(e.Y-oy)*next/scale;
         scale=next; Redraw();
     }
-    protected override void OnMouseUp(MouseEventArgs e) { drag=null; Capture=false; Cursor=Cursors.Cross; }
+    protected override void OnMouseUp(MouseEventArgs e) { if(ThreeD && ShowSource && drag!=null) Redraw(); drag=null; rotating=false; Capture=false; Cursor=Cursors.Cross; }
     protected override void OnMouseMove(MouseEventArgs e)
     {
         if(drag is Point last && e.Button!=MouseButtons.None)
         {
-            ox+=e.X-last.X; oy+=e.Y-last.Y; drag=e.Location; Redraw();
+            if(rotating)
+            {
+                camera.Yaw+=(e.X-last.X)*.009f;
+                camera.Tilt=Math.Clamp(camera.Tilt+(e.Y-last.Y)*.009f,-1.57f,1.57f);
+            }
+            else if(ThreeD) camera.Pan+=new Vector2(e.X-last.X,e.Y-last.Y);
+            else { ox+=e.X-last.X; oy+=e.Y-last.Y; }
+            drag=e.Location; Redraw(); return;
+        }
+        if(ThreeD)
+        {
+            int hit=camera.Pick(e.X,e.Y,out var point);
+            LocationText?.Invoke(hit<0?"Right-drag to orbit":$"X {point.X:F2}  Y {point.Y:F2}  Z {point.Z:F2}   Polygon {hit}");
+            return;
         }
         float x=(e.X-ox)/scale,y=(oy-e.Y)/scale;
         int id=Hit(x,y);
@@ -105,6 +134,7 @@ internal sealed class MapView : Control
     }
     private bool VisibleAt(int i)
     {
+        if(Selection!=null && !Selection.Contains(i)) return false;
         if(Isolate && region!=null && !region.Contains(i)) return false;
         if(Level is not float height) return true;
         var poly=mesh!.Polygons[i];
@@ -138,12 +168,14 @@ internal sealed class MapView : Control
     {
         Focus();
         if(e.Button is MouseButtons.Right or MouseButtons.Middle)
-        { drag=e.Location; Capture=true; Cursor=Cursors.Hand; return; }
+        { rotating=ThreeD && e.Button==MouseButtons.Right; drag=e.Location; Capture=true; Cursor=Cursors.Hand; return; }
         if(mesh==null || e.Button!=MouseButtons.Left) return;
         float x=(e.X-ox)/scale,y=(oy-e.Y)/scale;
-        int id=Hit(x,y);
+        if(background==null) Refresh();
+        Vector3 pos=default;
+        int id=ThreeD ? camera.Pick(e.X,e.Y,out pos) : Hit(x,y);
         if(id<0) { Message?.Invoke("Select a visible floor polygon."); return; }
-        var pos=new Vector3(x,y,Elevation.At(mesh,id,x,y));
+        if(!ThreeD) pos=new Vector3(x,y,Elevation.At(mesh,id,x,y));
         if(start<0 || end>=0)
         {
             start=id; a=pos; end=-1; path.Clear();
@@ -166,15 +198,35 @@ internal sealed class MapView : Control
             Invalidate();
         }
     }
-    private PointF ScreenPoint(Vector3 v)=>new(ox+scale*v.X,oy-scale*v.Y);
+    private PointF ScreenPoint(Vector3 v)
+    {
+        if(!ThreeD) return new(ox+scale*v.X,oy-scale*v.Y);
+        var p=camera.Project(v);return new(p.X,p.Y);
+    }
+    private void DrawOrbit()
+    {
+        order=ShowMesh ? Enumerable.Range(0,shapes.Length).Where(VisibleAt).ToArray() : [];
+        if(order.Length>0)
+        {
+            low=order.Min(i=>mesh!.Centers[i].Z);
+            high=order.Max(i=>mesh!.Centers[i].Z);
+        }
+        int ColorAt(int i)=>Tint ? Shade(high-low<.01f?.25f:(mesh!.Centers[i].Z-low)/(high-low)).ToArgb()
+            : Color.FromArgb(40,134,196).ToArgb();
+        camera.Render(mesh!,order,Width,Height,ColorAt,ShowEdges,ShowSource && drag==null ? source : null);
+        var data=background!.LockBits(new Rectangle(0,0,Width,Height),
+            System.Drawing.Imaging.ImageLockMode.WriteOnly,System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+        try { System.Runtime.InteropServices.Marshal.Copy(camera.Pixels,0,data.Scan0,camera.Pixels.Length); }
+        finally { background.UnlockBits(data); }
+    }
     protected override void OnPaint(PaintEventArgs e)
     {
         if(mesh==null || Width<1 || Height<1) return;
         if(background==null)
         {
             background=new Bitmap(Width,Height);
-            using var layer=Graphics.FromImage(background);
-            DrawLayers(layer);
+            if(ThreeD) DrawOrbit();
+            else { using var layer=Graphics.FromImage(background); DrawLayers(layer); }
         }
         var g=e.Graphics;
         g.DrawImageUnscaled(background,0,0);
@@ -202,6 +254,11 @@ internal sealed class MapView : Control
         }
         if(start>=0) Pin(g,ScreenPoint(a),"A",Color.Aquamarine);
         if(end>=0) Pin(g,ScreenPoint(b),"B",Color.Gold);
+        if(ThreeD)
+        {
+            g.DrawString("3D    Right-drag to orbit    Middle-drag to pan    Wheel to zoom",Font,Brushes.White,14,Height-30);
+            return;
+        }
         float units=MathF.Pow(10,MathF.Floor(MathF.Log10(100/scale)));
         if(units*scale<20) units*=5;
         else if(units*scale<50) units*=2;

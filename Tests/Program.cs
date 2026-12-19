@@ -22,6 +22,7 @@ if(wide.Cell!=.4f || tall.Vertical!=.15f || tall.Cell!=.3f)
 var stray=Baker.Build(demo with { Vertices=[..demo.Vertices,9000,5000,9000] },new());
 if(stray.BakeResolution!=(.3f,.1f)) throw new Exception("Unused vertex affected bounds.");
 var m=Baker.Build(demo,new());
+ViewChecks.Run(m,args);
 int Nearest(float x)=>Enumerable.Range(0,m.Centers.Length)
     .MinBy(i=>Vector3.DistanceSquared(m.Centers[i],new Vector3(x,0,0)));
 int left=Nearest(-16),right=Nearest(16),island=Nearest(0);
@@ -60,5 +61,5 @@ if(args is ["--road",var path])
        Routes.Find(city,from.Id,to.Id,a,b).Count<2)
         throw new Exception("Northern San d'Oria road disconnected or missing.");
 }
-else if(args is not ["--batch",_,_]) foreach(string file in args) Console.WriteLine(Diagnostics.Run(Source.Load(file)));
+else if(args is not ["--batch" or "--maps",_,_]) foreach(string file in args) Console.WriteLine(Diagnostics.Run(Source.Load(file)));
 Console.WriteLine("All checks passed.");

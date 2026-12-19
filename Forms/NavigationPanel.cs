@@ -9,6 +9,9 @@ internal sealed class NavigationPanel : UserControl
     [System.ComponentModel.DesignerSerializationVisibility(System.ComponentModel.DesignerSerializationVisibility.Hidden)]
     internal FolderDefaults Folders { get; set; } = FolderDefaults.Load(FolderDefaults.SettingsFile);
     private readonly MapView map=new();
+    private readonly ComboBox maps=new(){DropDownStyle=ComboBoxStyle.DropDownList,Width=230};
+    private readonly CheckBox orbit=new(){Text="3D orbit",AutoSize=true};
+    private readonly Label controls=new(){AutoSize=true,ForeColor=Color.DimGray,Margin=new Padding(3,6,0,2)};
     private readonly Label info=new(){AutoSize=true,MaximumSize=new Size(252,0)};
     private readonly Label status=new(){Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleLeft,AutoEllipsis=true};
     private readonly Label location=new(){Dock=DockStyle.Fill,TextAlign=ContentAlignment.MiddleRight,AutoEllipsis=true};
@@ -74,19 +77,28 @@ internal sealed class NavigationPanel : UserControl
         var fit=new Button{Text="Fit map",AutoSize=true};
         var clear=new Button{Text="Clear route",AutoSize=true};
         Heading("Zone geometry"); Row(open,demo); side.Controls.Add(info);
+        Heading("Map and view");
+        side.Controls.Add(maps);
+        Row(orbit,fit,clear);
+        maps.SelectionChangeCommitted+=(_,_)=>{
+            map.Selection=(maps.SelectedItem as MapChoice)?.Ids;
+            slice.Checked=false;isolate.Checked=false;wire.Checked=false;
+            map.ClearRoute();Layers();map.Fit();
+        };
+        orbit.CheckedChanged+=(_,_)=>{ map.ThreeD=orbit.Checked; Layers();map.Fit(); };
         Heading("Layers");
         foreach(var item in new[]{mesh,edges,wire,isolate,tint}) side.Controls.Add(item);
         slice.AutoSize=false;slice.Width=139;slice.Height=level.Height;level.Enabled=false;
         side.Controls.Add(presets);
-        Row(slice,level); Field("Slice width  ±",band); Row(fit,clear);
+        Row(slice,level); Field("Slice width  ±",band); 
         presets.SelectionChangeCommitted+=(_,_)=>{
             if(presets.SelectedIndex<1){slice.Checked=false;map.Fit();return;}
             int index=presets.SelectedIndex;
             level.Value=(decimal)peaks[index-1];slice.Checked=true;
             presets.SelectedIndex=index;map.Fit();
         };
-        side.Controls.Add(new Label{Text="Wheel to zoom  ·  Right-drag to pan\nLeft-click twice to preview a route.",
-            AutoSize=true,ForeColor=Color.DimGray,Margin=new Padding(3,6,0,2)});
+        side.Controls.Add(controls);
+        controls.Text="Wheel to zoom · Right-drag to pan\nLeft-click twice to preview a route.";
         Heading("Bake settings");
         Field("Cell size",cell);Field("Agent radius",radius);Field("Agent height",height);
         Field("Max step",climb);Field("Slope limit (°)",slope);
@@ -112,6 +124,8 @@ internal sealed class NavigationPanel : UserControl
     private float[] peaks=[];
     private void Layers()
     {
+        controls.Text=orbit.Checked ? "Right-drag to orbit · Middle-drag to pan\nWheel to zoom · Click twice to route"
+            : "Wheel to zoom · Right-drag to pan\nLeft-click twice to preview a route.";
         level.Enabled=band.Enabled=slice.Checked;
         if(!slice.Checked && presets.Items.Count>0)presets.SelectedIndex=0;
         map.Tint=tint.Checked;map.Band=(float)band.Value;
@@ -145,7 +159,16 @@ internal sealed class NavigationPanel : UserControl
                 }
                 using var measure=new MemoryStream();
                 Cache.Write(measure,output);
-                return (input,output,measure.Length);
+                byte[]? ids=null;
+                string? note=null;
+                if(input==null && file!=null && File.Exists(file+".maps"))
+                {
+                    try { ids=MapChoice.Read(file+".maps",measure,output.Polygons.Length); }
+                    catch(IOException) { }
+                    catch(UnauthorizedAccessException) { }
+                    if(ids==null) note="Map index unavailable or stale. Run //pn maps again.";
+                }
+                return (input,output,measure.Length,choices:MapChoice.Build(output,ids),note);
             });
             if(IsDisposed)return;
             source=result.input; surface=result.output;
@@ -160,6 +183,10 @@ internal sealed class NavigationPanel : UserControl
             }
             if(surface.Input is { } used && used!=source)
                 info.Text+=$"\nTerrain filtered · {used.Faces.Length/3:N0} triangles used";
+            if(result.note!=null) info.Text+="\n"+result.note;
+            maps.Items.Clear();
+            maps.Items.AddRange(result.choices.ToArray());
+            maps.SelectedIndex=0;map.Selection=null;
             peaks=Elevation.Peaks(surface);
             presets.Items.Clear();presets.Items.Add("All elevations");
             foreach(float z in peaks) presets.Items.Add($"Suggested slice   Z {z:F1}");
@@ -187,7 +214,7 @@ internal sealed class NavigationPanel : UserControl
         if(surface==null)return;
         using var dialog=new SaveFileDialog{InitialDirectory=FolderDefaults.Available(Folders.Output),
             RestoreDirectory=true, OverwritePrompt=true, Filter="Navigation cache|*.pnav",DefaultExt="pnav",
-            FileName=Path.GetFileNameWithoutExtension(name)+".pnav"};
+            FileName=Batch.Suggest(name)};
         if(dialog.ShowDialog(this)!=DialogResult.OK)return;
         try
         {

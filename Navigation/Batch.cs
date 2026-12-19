@@ -6,6 +6,7 @@ internal sealed record BatchItem(string File,string? Output,string Status);
 
 internal static class Batch
 {
+    private static readonly Dictionary<int,string> Labels=new();
     private static readonly Dictionary<string,int> Names=ReadNames();
     private static string Key(string name) =>
         new string(name.Where(char.IsLetterOrDigit).ToArray()).ToUpperInvariant();
@@ -18,11 +19,20 @@ internal static class Batch
         {
             var pair=line.Split('|');
             int id=int.Parse(pair[0],CultureInfo.InvariantCulture);
+            Labels[id]=pair[1];
             string name=Key(pair[1]);
             if(!names.TryAdd(name,id)) names[name]=0;
             names[pair[0]]=id;
         }
         return names;
+    }
+
+    internal static string FileName(int id) => $"{Labels[id]} - {id}.pnav";
+    internal static string Suggest(string name)
+    {
+        string stem=Path.GetFileNameWithoutExtension(name);
+        int id=Match(stem);
+        return id==0 ? stem+".pnav" : FileName(id);
     }
 
     internal static int Match(string name)
@@ -45,8 +55,9 @@ internal static class Batch
         var counts=files.GroupBy(f=>f.Id).ToDictionary(g=>g.Key,g=>g.Count());
         return files.Select(f=>{
             if(f.Id==0) return new BatchItem(f.File,null,"Unknown name");
-            string target=Path.Combine(output,$"{f.Id}.pnav");
-            string status=counts[f.Id]>1 ? "Duplicate zone" : File.Exists(target) ? "Already exists" : "Ready";
+            string target=Path.Combine(output,FileName(f.Id));
+            string legacy=Path.Combine(output,$"{f.Id}.pnav");
+            string status=counts[f.Id]>1 ? "Duplicate zone" : File.Exists(target) ? "Already exists" : File.Exists(legacy) ? "Numeric file exists" : "Ready";
             return new BatchItem(f.File,target,status);
         }).ToArray();
     }

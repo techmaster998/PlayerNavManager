@@ -1,4 +1,4 @@
-# PlayerNavManager 0.2.5
+# PlayerNavManager 0.3.0
 
 Private offline WinForms navigation prototype. Installation checks are read-only. Folder preferences are local to your Windows account.
 
@@ -15,7 +15,24 @@ Open OBJ / PNAV and Export .pnav use these starting folders immediately.
 Clear either field and save to restore the Windows default. Unavailable folders
 fall back to the normal file dialog. Preferences live in
 `%LOCALAPPDATA%\PlayerNavManager\folders.json` and survive Git pulls.
-Export still prompts for a filename. For Windower use the zone number, e.g. 231.pnav.
+Export still prompts for a filename. Known zones default to filenames such as `Northern San d'Oria - 231.pnav`.
+Batch skips both existing named and numeric exports. To migrate an older file,
+open it and export under the suggested name. The named file takes precedence.
+
+## 3D and multiple maps
+
+Use Map and view to fit the entire zone, a connected region or a game map.
+Regions are separate islands of the baked graph and need no game data.
+For actual Windower map IDs, run `//pn maps` once while in the zone and
+open the exact PNAV in Manager with its .pnav.maps file beside it. Reindex
+after rebaking. A polygon is assigned to the map at its center, so boundaries
+are approximate. IDs are internal and may differ from numbers shown in game.
+These are view filters. Routing and export retain all floors and links.
+
+Enable 3D orbit, right-drag to rotate, middle-drag to pan and scroll to zoom.
+Click the visible floor twice to preview a route. Route lines and pins stay on
+top. The optional source wireframe shows the whole filtered OBJ in 3D and
+can be expensive. Leave it off for smoother rotation. PNAVs contain floors only.
 
 ## Batch bake
 
@@ -56,8 +73,7 @@ to zoom, Fit map to reset. Only the start region hides disconnected surfaces aft
 3. Change settings and press Bake again. Winding reversal is for reversed source normals.
    Defaults are experimental. Verify stairs, clearance, walls, ledges and doors in game.
 4. Export a .pnav outside Windower and reopen it to compare routes. A cache has no
-   original triangles. Reopen the OBJ to rebake. PlayerNav 0.7.8-test.2 reads
-   data/<zone ID>.pnav. Use //pn mesh to refresh after replacing the file.
+   original triangles. Reopen the OBJ to rebake. PlayerNav 0.7.9-test.1 automatically reads named and numeric PNAVs. Use //pn mesh to refresh after replacing the file.
 
 ## Northern San d'Oria
 

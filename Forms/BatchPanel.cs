@@ -30,8 +30,8 @@ internal sealed class BatchPanel : UserControl
         grid.Controls.Add(buttons,0,2);
         grid.Controls.Add(status,0,3);
         grid.Controls.Add(progress,0,4);
-        list.Columns.Add("Source OBJ",330);
-        list.Columns.Add("Output",115);
+        list.Columns.Add("Source OBJ",280);
+        list.Columns.Add("Output",315);
         list.Columns.Add("Status",385);
         grid.Controls.Add(list,0,5);
         Controls.Add(grid);
