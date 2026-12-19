@@ -8,14 +8,30 @@ internal static class BakeRecovery
     internal static bool ContourFailure(Exception ex) =>
         ex.Message.Contains("Bad outline",StringComparison.OrdinalIgnoreCase);
 
-    internal static RcBuilderResult Contours(Func<RcPartition,float,RcBuilderResult> build,BakeProbe? probe)
+    internal static bool ComplexityFailure(Exception ex) =>
+        ex.Message.Contains("Too many vertices",StringComparison.OrdinalIgnoreCase) ||
+        ex.Message.Contains("Too many polygons",StringComparison.OrdinalIgnoreCase);
+
+    internal static T Contours<T>(Func<RcPartition,float,float,T> build,float initialCell,BakeProbe? probe)
     {
-        try { return build(RcPartition.WATERSHED,1.1f); }
-        catch(Exception ex) when(ContourFailure(ex))
+        var attempts=new (RcPartition Partition,float Error,float Cell)[] {
+            (RcPartition.WATERSHED,1.1f,initialCell),
+            (RcPartition.MONOTONE,.5f,initialCell),
+            (RcPartition.MONOTONE,1.1f,initialCell),
+            (RcPartition.MONOTONE,1.1f,MathF.Round(initialCell+.05f,2)),
+            (RcPartition.MONOTONE,1.1f,MathF.Round(initialCell+.10f,2)),
+            (RcPartition.MONOTONE,1.1f,MathF.Round(initialCell+.15f,2))
+        };
+        for(int i=0;i<attempts.Length;i++)
         {
-            probe?.Mark("RECOVERY_CONTOUR",ex.Message+"; partition=MONOTONE; error=0.5");
-            return build(RcPartition.MONOTONE,.5f);
+            var a=attempts[i];
+            try { return build(a.Partition,a.Error,a.Cell); }
+            catch(Exception ex) when(i+1<attempts.Length && (ContourFailure(ex)||ComplexityFailure(ex)))
+            {
+                probe?.Mark(ContourFailure(ex)?"RECOVERY_CONTOUR":"RECOVERY_COMPLEXITY",ex.Message);
+            }
         }
+        throw new InvalidOperationException("Unreachable recovery state.");
     }
 
     // Split only across empty vertical space; never cut a triangle or discard a layer.
