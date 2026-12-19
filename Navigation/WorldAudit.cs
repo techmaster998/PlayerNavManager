@@ -1,0 +1,104 @@
+using System.Globalization;
+using System.Numerics;
+using System.Text.RegularExpressions;
+namespace PlayerNavManager.Navigation;
+
+internal static class WorldAudit
+{
+    internal record Gate(int Id,int From,int To,Vector3 Local,Vector2 Arrival);
+    internal record Hit(int Region,float Height,float Delta);
+    internal static string Run(string addon,string folder,string report,IProgress<string> progress)
+    {
+        var gates=new List<Gate>();
+        foreach(var line in File.ReadLines(Path.Combine(addon,"modules","zone_lines.lua")))
+        {
+            var m=Regex.Match(line.Trim(),@"^\{([^{}]+)\},$");
+            if(!m.Success) continue;
+            var a=m.Groups[1].Value.Split(',').Select(x=>float.Parse(x,CultureInfo.InvariantCulture)).ToArray();
+            if(a.Length!=9) throw new InvalidDataException("Unexpected catalog row.");
+            gates.Add(new(gates.Count+1,(int)a[0],(int)a[1],new(a[2],a[3],a[4]),new(a[7],a[8])));
+        }
+        if(gates.Count==0) throw new InvalidDataException("Empty gate catalog.");
+        var files=new Dictionary<int,string>();
+        foreach(var file in Directory.EnumerateFiles(folder,"*.pnav"))
+        {
+            var m=Regex.Match(Path.GetFileNameWithoutExtension(file),@"(?:^| - )(\d+)$");
+            if(m.Success && int.TryParse(m.Groups[1].Value,out int z) &&
+                (!files.ContainsKey(z)||Path.GetFileName(file).Contains(" - "))) files[z]=file;
+        }
+        if(files.Count==0) throw new InvalidDataException("No PNAV files found.");
+        using var writer=new StreamWriter(report);
+        writer.WriteLine("zone\tedge\tkind\tstatus\tx\ty\testimated_z\tmesh_z\tdelta\tregions");
+        int count=0,passed=0;
+        foreach(int z in gates.SelectMany(g=>new[]{g.From,g.To}).Distinct().Order())
+        {
+            progress.Report($"Checking zone {z}...");
+            Surface? mesh=null;
+            string missing="MISSING_MESH";
+            if(files.TryGetValue(z,out var path))
+            {
+                try { using var stream=File.OpenRead(path); mesh=Cache.Read(stream); }
+                catch(Exception) { missing="INVALID_MESH"; }
+            }
+            var regions=mesh==null?Array.Empty<int>():Regions(mesh);
+            var entries=new List<(int Id,int[] Regions)>();
+            var exits=new List<(int Id,int[] Regions)>();
+            void Check(Gate g,bool entry,Vector3? point)
+            {
+                var hits=mesh!=null && point.HasValue?Probe(mesh,regions,point.Value):new List<Hit>();
+                var best=hits.OrderBy(h=>h.Delta).FirstOrDefault();
+                var valid=best!=null && best.Delta<1.25f?hits.Where(h=>Math.Abs(h.Height-best.Height)<=.10001f && h.Delta<1.25f).Select(h=>h.Region).Distinct().Order().ToArray():Array.Empty<int>();
+                string status=mesh==null?missing:point==null?"MISSING_LANDING":best==null?"NO_COVERAGE":valid.Length==0?"HEIGHT_MISMATCH":"OK";
+                count++;if(status=="OK")passed++;
+                string F(float? n)=>n?.ToString("R",CultureInfo.InvariantCulture)??"";
+                writer.WriteLine(string.Join("\t",z,g.Id,entry?"entry":"exit",status,F(point?.X),F(point?.Y),F(point?.Z),F(best?.Height),F(best?.Delta),string.Join(",",valid)));
+                (entry?entries:exits).Add((g.Id,valid));
+            }
+            foreach(var g in gates.Where(g=>g.From==z)) Check(g,false,g.Local);
+            foreach(var g in gates.Where(g=>g.To==z))
+            {
+                var reverse=gates.LastOrDefault(a=>a.From==z && a.To==g.From && a.Local.X==g.Arrival.X && a.Local.Y==g.Arrival.Y);
+                Check(g,true,reverse?.Local);
+            }
+            foreach(var a in entries) foreach(var b in exits)
+                writer.WriteLine($"{z}\t{a.Id}>{b.Id}\tpair\t{(a.Regions.Intersect(b.Regions).Any()?"CONNECTED":"REJECTED")}\t\t\t\t\t\t");
+        }
+        return $"{passed} / {count} catalog endpoints passed exact-floor checks. Report: {report}";
+    }
+    private static int[] Regions(Surface mesh)
+    {
+        var ids=Enumerable.Repeat(-1,mesh.Polygons.Length).ToArray();
+        for(int i=0;i<ids.Length;i++)
+        {
+            if(ids[i]>=0)continue;
+            var q=new Queue<int>();q.Enqueue(i);ids[i]=i;
+            while(q.TryDequeue(out int p))
+                foreach(int n in mesh.Polygons[p].Links)
+                    if(n>=0 && ids[n]<0){ids[n]=i;q.Enqueue(n);}
+        }
+        return ids;
+    }
+    private static List<Hit> Probe(Surface mesh,int[] regions,Vector3 p)
+    {
+        var hits=new List<Hit>();
+        for(int i=0;i<mesh.Polygons.Length;i++)
+        {
+            var corners=mesh.Polygons[i].Corners;
+            float? h=null;
+            if(mesh.Detail!=null) h=mesh.Detail[i].Sample(p.X,p.Y);
+            else
+            {
+                var a=mesh.Vertices[corners[0]];
+                for(int j=2;j<corners.Length;j++)
+                {
+                    var u=mesh.Vertices[corners[j-1]]-a;var v=mesh.Vertices[corners[j]]-a;
+                    float d=u.X*v.Y-u.Y*v.X;if(Math.Abs(d)<1e-7f)continue;
+                    float s=((p.X-a.X)*v.Y-(p.Y-a.Y)*v.X)/d,t=(u.X*(p.Y-a.Y)-u.Y*(p.X-a.X))/d;
+                    if(s>=-.00001f && t>=-.00001f && s+t<=1.00001f){h=a.Z+s*u.Z+t*v.Z;break;}
+                }
+            }
+            if(h.HasValue)hits.Add(new(regions[i],h.Value,Math.Abs(h.Value-p.Z)));
+        }
+        return hits;
+    }
+}
