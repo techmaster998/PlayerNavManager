@@ -1,0 +1,36 @@
+using PlayerNavManager.Navigation;
+
+internal static class GeometryProfileChecks
+{
+    internal static void Run()
+    {
+        float[] v=[0,0,0, 1,0,0, 0,0,1, 0,1100,0, 1,1100,0, 0,1100,1];
+        int[] f=[0,1,2, 3,4,5];
+        var rows=new List<(string Stage,string Details)>();
+        GeometryProfile.Report(v,f,(stage,details)=>rows.Add((stage,details)));
+        if(!rows.Any(r=>r.Stage=="GEOMETRY_SUMMARY" && r.Details.Contains("components=2")) ||
+           rows.Count(r=>r.Stage=="GEOMETRY_COMPONENT")!=2 ||
+           !rows.Any(r=>r.Stage=="GEOMETRY_ELEVATION" && r.Details.Contains("y_min=1100;")))
+            throw new Exception("Geometry profiling missed disconnected elevated geometry.");
+        string dir=Path.Combine(Path.GetTempPath(),Guid.NewGuid().ToString("N"));
+        try
+        {
+            string path;
+            using(var profile=new BakeProfile(dir,1,1,new()))
+            {
+                path=profile.PathName;
+                try
+                {
+                    Baker.Build(new Source("Tall test",v,f),new(),new BakeProbe(profile,"Tall test"));
+                    throw new Exception("Expected elevation rejection.");
+                }
+                catch(InvalidDataException ex) when(ex.Message.Contains("elevation spans")) {}
+            }
+            var log=File.ReadAllText(path);
+            if(!log.Contains("GEOMETRY_FAILURE") || !log.Contains("GEOMETRY_SUMMARY") ||
+               log.Contains("GEOMETRY_DIAGNOSTIC_ERROR"))
+                throw new Exception("Failure diagnostics missing from profile.");
+        }
+        finally { if(Directory.Exists(dir)) Directory.Delete(dir,true); }
+    }
+}
