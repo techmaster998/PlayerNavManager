@@ -77,26 +77,40 @@ internal static class Batch
         catch(UnauthorizedAccessException) { return false; }
     }
 
-    internal static string Bake(BatchItem item,Settings config)
+    internal static string Bake(BatchItem item,Settings config,BakeProfile? profile=null)
     {
+        var probe=profile==null?null:new BakeProbe(profile,Path.GetFileName(item.File));
+        string outcome="Failed";
+        try { return Execute(); }
+        catch(Exception ex) { outcome="Failed: "+ex.Message; throw; }
+        finally { probe?.End(outcome); }
+        string Execute()
+        {
         if(item.Status!="Ready" || item.Output==null) throw new InvalidOperationException("Not queued.");
-        if(item.Upgrade && (!config.Detail || !IsV1(item.Output))) return "Upgrade skipped";
-        if(!item.Upgrade && File.Exists(item.Output)) return "Already exists";
-        var mesh=Baker.Build(Source.Load(item.File),config);
+        if(item.Upgrade && (!config.Detail || !IsV1(item.Output))) return outcome="Upgrade skipped";
+        if(!item.Upgrade && File.Exists(item.Output)) return outcome="Already exists";
+        probe?.Mark("ZONE_START",$"source_bytes={new FileInfo(item.File).Length}; upgrade={item.Upgrade}");
+        var source=Source.Load(item.File);
+        probe?.Mark("OBJ_LOAD",$"triangles={source.Faces.Length/3}; vertices={source.Vertices.Length/3}");
+        var mesh=Baker.Build(source,config,probe);
         string temp=item.Output+"."+Guid.NewGuid().ToString("N")+".tmp";
         try
         {
             using(var stream=new FileStream(temp,FileMode.CreateNew,FileAccess.ReadWrite,FileShare.None))
             {
                 Cache.Write(stream,mesh);
+                probe?.Mark("EXPORT",$"bytes={stream.Length}; version={(mesh.Detail==null?1:2)}");
                 if(stream.Length>(mesh.Detail==null?2_000_000:64_000_000)) throw new InvalidDataException("Exceeds addon size limit.");
                 stream.Position=0;
                 Cache.Read(stream);
+                probe?.Mark("VALIDATE");
             }
             if(item.Upgrade && !IsV1(item.Output)) return "Upgrade skipped";
             File.Move(temp,item.Output,item.Upgrade);
-            return $"Saved · {mesh.Polygons.Length:N0} polygons";
+            probe?.Mark("PUBLISH");
+            return outcome=$"Saved · {mesh.Polygons.Length:N0} polygons";
         }
         finally { if(File.Exists(temp)) File.Delete(temp); }
+        }
     }
 }

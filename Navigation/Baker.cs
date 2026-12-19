@@ -89,9 +89,10 @@ internal static class Baker
         return (cell,vertical);
     }
 
-    public static Surface Build(Source source, Settings s)
+    public static Surface Build(Source source, Settings s, BakeProbe? probe=null)
     {
         if(s.FilterLayers) source=CollisionLayers.ForBake(source);
+        probe?.Mark("FILTER",$"triangles={source.Faces.Length/3}; vertices={source.Vertices.Length/3}");
         var faces = (int[])source.Faces.Clone();
         if (s.Reverse)
             for (int i=0;i<faces.Length;i+=3) (faces[i],faces[i+2])=(faces[i+2],faces[i]);
@@ -108,10 +109,13 @@ internal static class Baker
         var input = new RcSampleInputGeomProvider(compact, faces);
         var lo = input.GetMeshBoundsMin();
         var hi = input.GetMeshBoundsMax();
+        probe?.Mark("PREPARE",FormattableString.Invariant($"width={hi.X-lo.X}; depth={hi.Z-lo.Z}; height={hi.Y-lo.Y}; compact_vertices={compact.Length/3}"));
         var (cell,vertical)=Resolution(hi.X-lo.X,hi.Z-lo.Z,hi.Y-lo.Y,s.Cell);
         var cfg = new RcConfig(RcPartition.WATERSHED,cell,vertical,s.Slope,s.Height,s.Radius,s.Climb,
             4,12,12,1.1f,6,6,1,true,true,true,new RcAreaModification(1),s.Detail);
+        probe?.Mark("CONFIG",FormattableString.Invariant($"cell={cell}; vertical={vertical}; grid_x={Math.Ceiling((hi.X-lo.X)/cell)}; grid_y={Math.Ceiling((hi.Z-lo.Z)/cell)}; detail={s.Detail}"));
         var result = new RcBuilder().Build(input,new RcBuilderConfig(cfg,lo,hi),false);
+        probe?.Mark("RECAST_BUILD");
         var m = result.Mesh;
         if (m.npolys == 0) throw new InvalidDataException("No walkable areas. Check face winding and clearance.");
         if (m.npolys >= 32768 || m.nverts >= 65535) throw new InvalidDataException("Too many polygons or vertices. Increase cell size.");
@@ -133,6 +137,9 @@ internal static class Baker
             }
             polygons[i]=new(ids.ToArray(),neighbors.ToArray());
         }
-        return new(vertices,polygons) { Input=source, BakeResolution=(cell,vertical), Detail=s.Detail ? SurfaceDetail.FromRecast(result.MeshDetail,polygons.Length) : null };
+        probe?.Mark("POLYGON_CONVERT",$"polygons={polygons.Length}; vertices={vertices.Length}");
+        var detail=s.Detail ? SurfaceDetail.FromRecast(result.MeshDetail,polygons.Length) : null;
+        probe?.Mark("DETAIL_CONVERT");
+        return new(vertices,polygons) { Input=source, BakeResolution=(cell,vertical), Detail=detail };
     }
 }

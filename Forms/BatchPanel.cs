@@ -11,6 +11,7 @@ internal sealed class BatchPanel : UserControl
     readonly NumericUpDown workers=new(){Minimum=1,Maximum=Math.Min(8,Math.Max(1,Environment.ProcessorCount)),Value=Math.Min(2,Environment.ProcessorCount),Width=50};
     readonly CheckBox upgrade=new(){Text="Upgrade v1 to v2",AutoSize=true};
     readonly Label status=new(){AutoSize=true,Text="Save both default folders on Installation, then scan."};
+    readonly Button logs=new(){Text="Open profile folder",AutoSize=true};
     readonly Label paths=new(){AutoSize=true};
     readonly ProgressBar progress=new(){Dock=DockStyle.Fill};
     readonly ListView list=new(){Dock=DockStyle.Fill,View=View.Details,FullRowSelect=true,ShowItemToolTips=true};
@@ -27,7 +28,7 @@ internal sealed class BatchPanel : UserControl
         grid.RowStyles.Add(new(SizeType.Absolute,22));
         grid.RowStyles.Add(new(SizeType.Percent,100));
         var buttons=new FlowLayoutPanel{Dock=DockStyle.Fill,AutoSize=true};
-        buttons.Controls.AddRange([scan,run,stop,new Label{Text="Workers",AutoSize=true},workers,upgrade]);
+        buttons.Controls.AddRange([scan,run,stop,new Label{Text="Workers",AutoSize=true},workers,upgrade,logs]);
         grid.Controls.Add(paths,0,0);
         grid.Controls.Add(new Label{Text="Uses Navigation bake settings. Missing zones are baked; optional v1 upgrade preserves files until validated.",AutoSize=true},0,1);
         grid.Controls.Add(buttons,0,2);
@@ -39,6 +40,7 @@ internal sealed class BatchPanel : UserControl
         list.Columns.Add("Status",385);
         grid.Controls.Add(list,0,6);
         Controls.Add(grid);
+        logs.Click+=(_,_)=>{ try { var dir=ProfileFolder(); Directory.CreateDirectory(dir); System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(dir){UseShellExecute=true}); } catch(Exception ex) { status.Text=ex.Message; } };
         scan.Click+=(_,_)=>Scan();
         run.Click+=async (_,_)=>await Run();
         stop.Click+=(_,_)=>{ stopping=true; clock.RefreshEstimate(); stop.Enabled=false; status.Text="Stopping after active zones…"; };
@@ -71,6 +73,8 @@ internal sealed class BatchPanel : UserControl
         catch(Exception ex) { status.Text=ex.Message; }
     }
 
+    private static string ProfileFolder()=>Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),"PlayerNavManager","Profiles");
+
     private async Task Run()
     {
         if(Running || navigation.Busy) { status.Text="Wait for the current bake to finish."; return; }
@@ -79,6 +83,7 @@ internal sealed class BatchPanel : UserControl
         var queue=items.Select((item,index)=>(item,index)).Where(x=>x.item.Status=="Ready").ToArray();
         int count=(int)workers.Value, next=0,active=0,saved=0,failed=0;
         var timing=navigation.Timing;
+        using var profile=new BakeProfile(ProfileFolder(),count,queue.Length,config);
         Running=true; stopping=false; scan.Enabled=run.Enabled=workers.Enabled=upgrade.Enabled=false; stop.Enabled=true;
         var tabs=(TabControl)Parent!.Parent!;
         tabs.Selecting+=Stay;
@@ -103,7 +108,7 @@ internal sealed class BatchPanel : UserControl
                 active++; Update();
                 try
                 {
-                    string result=await Task.Run(()=>Batch.Bake(item,config));
+                    string result=await Task.Run(()=>Batch.Bake(item,config,profile));
                     row.SubItems[2].Text=result;
                     if(result.StartsWith("Saved")) { saved++; timing.Record(item.File,units,config,watch.Elapsed.TotalSeconds); }
                 }
@@ -122,7 +127,7 @@ internal sealed class BatchPanel : UserControl
             await Task.WhenAll(Enumerable.Range(0,count).Select(_=>Worker()));
             status.Text=$"{(stopping?"Stopped":"Finished")} · {saved} saved · {failed} failed · Scan again to resume.";
         }
-        finally { clock.End(stopping?"Stopped":"Finished"); tabs.Selecting-=Stay; Running=false; scan.Enabled=workers.Enabled=upgrade.Enabled=true; stop.Enabled=false; }
+        finally { profile.Write("","BATCH_END",0,$"stopped={stopping}; saved={saved}; failed={failed}; processed={progress.Value}"); if(profile.Error!=null) status.Text+=" · Profile error: "+profile.Error; else status.Text+=" · Profile saved"; clock.End(stopping?"Stopped":"Finished"); tabs.Selecting-=Stay; Running=false; scan.Enabled=workers.Enabled=upgrade.Enabled=true; stop.Enabled=false; }
         void Stay(object? sender,TabControlCancelEventArgs e) => e.Cancel=e.TabPage!=Parent;
     }
 }
