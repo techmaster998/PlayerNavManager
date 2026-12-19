@@ -2,6 +2,7 @@ using PlayerNavManager.Navigation;
 using System.Numerics;
 
 GeometryProfileChecks.Run();
+WorldAuditChecks.Run();
 ObjParserChecks.Run();
 DirectRecastChecks.Run();
 if(args is ["--provider",var providerPath]) { DirectRecastChecks.Compare(Source.Load(providerPath),new(Detail:true)); return; }

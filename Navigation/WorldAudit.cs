@@ -10,14 +10,24 @@ internal static class WorldAudit
     internal static string Run(string addon,string folder,string report,IProgress<string> progress)
     {
         var gates=new List<Gate>();
-        foreach(var line in File.ReadLines(Path.Combine(addon,"modules","zone_lines.lua")))
+        var catalogPath=Path.Combine(addon,"modules","zone_lines.lua");
+        var extendedPath=Path.Combine(addon,"modules","zone_lines_extended.lua");
+        void ReadCatalog(string path)
         {
-            var m=Regex.Match(line.Trim(),@"^\{([^{}]+)\},$");
-            if(!m.Success) continue;
-            var a=m.Groups[1].Value.Split(',').Select(x=>float.Parse(x,CultureInfo.InvariantCulture)).ToArray();
-            if(a.Length!=9) throw new InvalidDataException("Unexpected catalog row.");
-            gates.Add(new(gates.Count+1,(int)a[0],(int)a[1],new(a[2],a[3],a[4]),new(a[7],a[8]),new(a[5],a[6])));
+            foreach(var line in File.ReadLines(path))
+            {
+                var m=Regex.Match(line.Trim(),@"^\{([^{}]+)\},$");
+                if(!m.Success) continue;
+                var a=m.Groups[1].Value.Split(',').Select(x=>float.Parse(x,CultureInfo.InvariantCulture)).ToArray();
+                if(a.Length!=9) throw new InvalidDataException("Unexpected catalog row.");
+                gates.Add(new(gates.Count+1,(int)a[0],(int)a[1],new(a[2],a[3],a[4]),new(a[7],a[8]),new(a[5],a[6])));
+            }
         }
+        ReadCatalog(catalogPath);
+        // Appending a separate supplemental catalog preserves existing cN
+        // IDs and base fingerprints, so old indexes remain useful.
+        bool hasExtended=File.Exists(extendedPath);
+        if(hasExtended) ReadCatalog(extendedPath);
         if(gates.Count==0) throw new InvalidDataException("Empty gate catalog.");
         var files=new Dictionary<int,string>();
         foreach(var file in Directory.EnumerateFiles(folder,"*.pnav"))
@@ -33,7 +43,8 @@ internal static class WorldAudit
         suggestions.WriteLine("zone\tedge\tkind\tmethod\tx\ty\tz\tregion");
         using var index=new StreamWriter(report+".index.tsv");
         index.WriteLine("PNWORLD2");
-        index.WriteLine($"catalog\t{Fingerprint(Path.Combine(addon,"modules","zone_lines.lua"))}");
+        index.WriteLine($"catalog\t{Fingerprint(catalogPath)}");
+        if(hasExtended) index.WriteLine($"extended\t{Fingerprint(extendedPath)}");
         using var regionReport=new StreamWriter(report+".regions.tsv");
         regionReport.WriteLine("zone\tregion\tpolygons\tboundary_edges\tmin_x\tmin_y\tmin_z\tmax_x\tmax_y\tmax_z\tentries\texits");
         int count=0,passed=0;
