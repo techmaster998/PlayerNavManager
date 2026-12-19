@@ -29,6 +29,8 @@ internal static class WorldAudit
         if(files.Count==0) throw new InvalidDataException("No PNAV files found.");
         using var writer=new StreamWriter(report);
         writer.WriteLine("zone\tedge\tkind\tstatus\tx\ty\testimated_z\tmesh_z\tdelta\tregions");
+        using var suggestions=new StreamWriter(report+".candidates.tsv");
+        suggestions.WriteLine("zone\tedge\tkind\tmethod\tx\ty\tz\tregion");
         int count=0,passed=0;
         foreach(int z in gates.SelectMany(g=>new[]{g.From,g.To}).Distinct().Order())
         {
@@ -61,6 +63,11 @@ internal static class WorldAudit
                         { status="CROSSING_FAILED";valid=Array.Empty<int>();break; }
                         h=next.Height;
                     }
+                }
+                if(mesh!=null && point.HasValue && status is "HEIGHT_MISMATCH" or "NO_COVERAGE")
+                {
+                    var candidate=GateResolver.Suggest(mesh,regions,point.Value,hits,entry);
+                    if(candidate!=null) suggestions.WriteLine(FormattableString.Invariant($"{z}\t{g.Id}\t{(entry?"entry":"exit")}\t{candidate.Method}\t{candidate.Point.X:R}\t{candidate.Point.Y:R}\t{candidate.Point.Z:R}\t{candidate.Region}"));
                 }
                 count++;if(status=="OK")passed++;
                 string F(float? n)=>n?.ToString("R",CultureInfo.InvariantCulture)??"";
