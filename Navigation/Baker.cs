@@ -51,6 +51,20 @@ internal static class Baker
 
     public static Surface Build(Source source, Settings s, BakeProbe? probe=null, bool legacyProvider=false)
     {
+        try { return BuildCore(source,s,probe,legacyProvider); }
+        catch(InvalidDataException ex) when(ex.Message.StartsWith("OBJ elevation spans",StringComparison.Ordinal))
+        {
+            var filtered=s.FilterLayers?CollisionLayers.ForBake(source):source;
+            var parts=BakeRecovery.Split(filtered,Math.Max(10,s.Height+s.Climb));
+            if(parts.Length<2) throw;
+            probe?.Mark("RECOVERY_ELEVATION",$"parts={parts.Length}");
+            var meshes=parts.Select(part=>BuildCore(part,s with { FilterLayers=false },probe,legacyProvider)).ToArray();
+            return BakeRecovery.Combine(filtered,meshes);
+        }
+    }
+
+    private static Surface BuildCore(Source source, Settings s, BakeProbe? probe, bool legacyProvider)
+    {
         if(s.FilterLayers) source=CollisionLayers.ForBake(source);
         probe?.Mark("FILTER",$"triangles={source.Faces.Length/3}; vertices={source.Vertices.Length/3}");
         var faces = (int[])source.Faces.Clone();
@@ -75,11 +89,14 @@ internal static class Baker
         try
         {
             (cell,vertical)=Resolution(hi.X-lo.X,hi.Z-lo.Z,hi.Y-lo.Y,s.Cell);
-            var cfg = new RcConfig(RcPartition.WATERSHED,cell,vertical,s.Slope,s.Height,s.Radius,s.Climb,
-                4,12,12,1.1f,6,6,1,true,true,true,new RcAreaModification(1),s.Detail);
+            
             probe?.Mark("CONFIG",FormattableString.Invariant($"cell={cell}; vertical={vertical}; grid_x={Math.Ceiling((hi.X-lo.X)/cell)}; grid_y={Math.Ceiling((hi.Z-lo.Z)/cell)}; detail={s.Detail}"));
-            var builderConfig=new RcBuilderConfig(cfg,lo,hi);
-            result = input==null ? DirectRecast.Build(compact,faces,builderConfig) : new RcBuilder().Build(input,builderConfig,false);
+            result = BakeRecovery.Contours((partition,error)=>{
+                var cfg = new RcConfig(partition,cell,vertical,s.Slope,s.Height,s.Radius,s.Climb,
+                    4,12,12,error,6,6,1,true,true,true,new RcAreaModification(1),s.Detail);
+                var builderConfig=new RcBuilderConfig(cfg,lo,hi);
+                return input==null ? DirectRecast.Build(compact,faces,builderConfig) : new RcBuilder().Build(input,builderConfig,false);
+            },probe);
         }
         catch(Exception ex) when(probe!=null && (ex is InvalidDataException ||
             ex.Message.Contains("Bad outline",StringComparison.OrdinalIgnoreCase)))
