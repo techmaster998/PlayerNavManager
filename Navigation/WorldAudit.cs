@@ -88,6 +88,11 @@ internal static class WorldAudit
                 writer.WriteLine($"{z}\t{a.Id}>{b.Id}\tpair\t{(a.Regions.Intersect(b.Regions).Any()?"CONNECTED":"REJECTED")}\t\t\t\t\t\t");
             }
         }
+        index.Dispose();
+        var target=Path.Combine(addon,"data","world-index.tsv");
+        var temp=target+".tmp";
+        File.Copy(report+".index.tsv",temp,true);
+        File.Move(temp,target,true);
         return $"{passed} / {count} catalog endpoints passed exact-floor checks. Report: {report}";
     }
     private static int[] Regions(Surface mesh)
