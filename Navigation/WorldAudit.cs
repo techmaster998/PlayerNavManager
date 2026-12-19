@@ -56,6 +56,13 @@ internal static class WorldAudit
                 var best=hits.OrderBy(h=>h.Delta).FirstOrDefault();
                 var valid=best!=null && best.Delta<1.25f?hits.Where(h=>Math.Abs(h.Height-best.Height)<=.10001f && h.Delta<1.25f).Select(h=>h.Region).Distinct().Order().ToArray():Array.Empty<int>();
                 string status=mesh==null?missing:point==null?"MISSING_LANDING":best==null?"NO_COVERAGE":valid.Length==0?"HEIGHT_MISMATCH":"OK";
+                var correction=status=="HEIGHT_MISMATCH" && mesh!=null && point.HasValue
+                    ?GateResolver.Suggest(mesh,regions,point.Value,hits,entry):null;
+                if(correction?.Method=="UNIQUE_FLOOR")
+                {
+                    valid=new[]{correction.Region};
+                    status="OK";
+                }
                 if(status=="OK" && !entry && mesh!=null && point.HasValue && best!=null)
                 {
                     float h=best.Height;
@@ -74,7 +81,12 @@ internal static class WorldAudit
                     var candidate=GateResolver.Suggest(mesh,regions,point.Value,hits,entry);
                     if(candidate!=null) suggestions.WriteLine(FormattableString.Invariant($"{z}\t{g.Id}\t{(entry?"entry":"exit")}\t{candidate.Method}\t{candidate.Point.X:R}\t{candidate.Point.Y:R}\t{candidate.Point.Z:R}\t{candidate.Region}"));
                 }
-                count++;if(status=="OK")passed++;
+                if(status=="OK" && correction?.Method=="UNIQUE_FLOOR")
+                {
+                    index.WriteLine(FormattableString.Invariant($"height\t{z}\tc{g.Id}\t{(entry?"entry":"exit")}\t{correction.Point.Z:R}"));
+                    status="CORRECTED";
+                }
+                count++;if(status=="OK" || status=="CORRECTED")passed++;
                 string F(float? n)=>n?.ToString("R",CultureInfo.InvariantCulture)??"";
                 writer.WriteLine(string.Join("\t",z,g.Id,entry?"entry":"exit",status,F(point?.X),F(point?.Y),F(point?.Z),F(best?.Height),F(best?.Delta),string.Join(",",valid)));
                 (entry?entries:exits).Add((g.Id,valid));
