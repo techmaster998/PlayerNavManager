@@ -12,6 +12,15 @@ internal static class GeometryProfileChecks
            rows.Count(r=>r.Stage=="GEOMETRY_COMPONENT")!=2 ||
            !rows.Any(r=>r.Stage=="GEOMETRY_ELEVATION" && r.Details.Contains("y_min=1100;")))
             throw new Exception("Geometry profiling missed disconnected elevated geometry.");
+        var attempts=new List<(float Error,float Cell)>();
+        int recovered=BakeRecovery.Contours((partition,error,cell)=>{
+            attempts.Add((error,cell));
+            if(attempts.Count==1) throw new InvalidDataException("Bad outline");
+            if(attempts.Count<4) throw new InvalidDataException("Too many vertices");
+            return 42;
+        },.35f,null);
+        if(recovered!=42 || !attempts.SequenceEqual(new (float,float)[]{(1.1f,.35f),(.5f,.35f),(1.1f,.35f),(1.1f,.4f)}))
+            throw new Exception("Unexpected complexity recovery sequence.");
         var demo=Source.Demo();
         var shifted=demo.Vertices.Select((value,i)=>i%3==1?value+1100:value).ToArray();
         var tall=new Source("Separated floors",[..demo.Vertices,..shifted],
