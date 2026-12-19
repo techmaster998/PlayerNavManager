@@ -6,7 +6,7 @@ internal sealed class MainForm : Form
     private readonly TextBox details = new() { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical };
     public MainForm()
     {
-        Text = "PlayerNav Manager v0.3.3";
+        Text = $"PlayerNav Manager v{typeof(MainForm).Assembly.GetName().Version?.ToString(3) ?? "unknown"}";
         StartPosition = FormStartPosition.CenterScreen;
         ClientSize = new Size(1180, 790);
         MinimumSize = new Size(880, 560);
