@@ -49,7 +49,7 @@ internal static class WorldAudit
         string routeDir=Path.Combine(addon,"data","gate-routes");
         using var regionReport=new StreamWriter(report+".regions.tsv");
         regionReport.WriteLine("zone\tregion\tpolygons\tboundary_edges\tmin_x\tmin_y\tmin_z\tmax_x\tmax_y\tmax_z\tentries\texits");
-        int count=0,passed=0,routes=0;
+        int count=0,passed=0,routes=0,endpointZones=0;
         foreach(int z in gates.SelectMany(g=>new[]{g.From,g.To}).Distinct().Order())
         {
             cancel.ThrowIfCancellationRequested();
@@ -126,16 +126,20 @@ internal static class WorldAudit
                 if(a.Regions.Intersect(b.Regions).Any()) index.WriteLine($"{z}\tc{a.Id}\tc{b.Id}");
                 writer.WriteLine($"{z}\t{a.Id}>{b.Id}\tpair\t{(a.Regions.Intersect(b.Regions).Any()?"CONNECTED":"REJECTED")}\t\t\t\t\t\t");
             }
-            if(buildRoutes&&mesh!=null&&entryPoints.Count>0&&exitPoints.Count>0)
+            if(buildRoutes&&mesh!=null&&entryPoints.Count>0)
             {
                 progress.Report($"Calculating gate routes in zone {z}... ({routes} complete)");
                 var builder=new GateRouteBuilder(mesh,cancel);
+                string prefix=EndpointIndex.Base(Path.Combine(addon,"data","endpoint-routes"),z,meshHash,catalogHash,extendedHash);
+                bool endpoint=files.TryGetValue(z,out var source)&&EndpointIndex.WriteLocator(prefix,mesh,source,meshHash,cancel);
+                if(endpoint)endpointZones++;
                 IEnumerable<GateRouteBuilder.PathResult> Generate()
                 {
                     foreach(var entry in entryPoints)
                     {
                         var reachable=exitPoints.Where(e=>entries.First(a=>a.Id==entry.Id).Regions.Intersect(exits.First(b=>b.Id==e.Id).Regions).Any()).ToArray();
-                        foreach(var route in builder.Build(entry,reachable,cancel)){routes++;yield return route;}
+                        Action<int[],Vector3[],bool[]>? tree=endpoint?(parent,portals,closed)=>EndpointIndex.WriteTree(prefix,meshHash,entry,parent,portals,closed,cancel):null;
+                        foreach(var route in builder.Build(entry,reachable,cancel,tree)){routes++;yield return route;}
                     }
                 }
                 GateRouteBuilder.WriteZone(routeDir,z,meshHash,catalogHash,extendedHash,Generate(),index,cancel);
@@ -147,7 +151,7 @@ internal static class WorldAudit
         var temp=target+".tmp";
         File.Copy(report+".index.tsv",temp,true);
         File.Move(temp,target,true);
-        return $"{passed} / {count} catalog endpoints passed exact-floor checks. {routes} directional static routes generated. Report: {report}";
+        return $"{passed} / {count} catalog endpoints passed exact-floor checks. {routes} directional static routes generated; {endpointZones} fast endpoint indexes generated for compressed PNAV. Report: {report}";
     }
     private static long Fingerprint(string path)
     {

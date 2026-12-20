@@ -42,7 +42,7 @@ internal sealed class GateRouteBuilder
         => Math.Sqrt(Math.Pow((double)a.X-b.X,2)+Math.Pow((double)a.Y-b.Y,2));
     // One multi-source Dijkstra per incoming gate, stopping when all
     // reachable destination polygons have been settled. No N^2 mesh loads.
-    internal IEnumerable<PathResult> Build(Endpoint entry,IReadOnlyList<Endpoint> exits,CancellationToken cancel)
+    internal IEnumerable<PathResult> Build(Endpoint entry,IReadOnlyList<Endpoint> exits,CancellationToken cancel,Action<int[],Vector3[],bool[]>? tree=null)
     {
         int n=mesh.Polygons.Length;
         var cost=Enumerable.Repeat(double.PositiveInfinity,n).ToArray();
@@ -61,7 +61,7 @@ internal sealed class GateRouteBuilder
             queue.Enqueue(p,(cost[p],p));
         }
         int steps=0;
-        while(remaining.Count>0&&queue.TryDequeue(out int current,out _))
+        while((tree!=null||remaining.Count>0)&&queue.TryDequeue(out int current,out _))
         {
             if((steps++&1023)==0)cancel.ThrowIfCancellationRequested();
             if(closed[current])continue;
@@ -74,6 +74,7 @@ internal sealed class GateRouteBuilder
                 queue.Enqueue(link.To,(next,link.To));
             }
         }
+        tree?.Invoke(parent,portals,closed);
         foreach(var exit in exits)
         {
             cancel.ThrowIfCancellationRequested();

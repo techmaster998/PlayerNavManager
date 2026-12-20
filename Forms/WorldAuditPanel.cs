@@ -12,12 +12,12 @@ internal sealed class WorldAuditPanel : UserControl
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute,40));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         var run=new Button { Text="Validate All Zones",AutoSize=true };
-        var build=new CheckBox {Text="Precompute gate-to-gate routes",Checked=true,AutoSize=true};
+        var build=new CheckBox {Text="Precompute gate + endpoint routes",Checked=true,AutoSize=true};
         var stop=new Button {Text="Stop",Enabled=false,AutoSize=true};
         stop.Click+=(_,_)=>pending?.Cancel();
         var buttons=new FlowLayoutPanel { Dock=DockStyle.Fill };
         buttons.Controls.AddRange([run,build,stop]);
-        var status=new Label { Dock=DockStyle.Fill,Text="Validate existing meshes and generate static routes. No rebaking." };
+        var status=new Label { Dock=DockStyle.Fill,Text="Validate existing meshes and generate fast journey preview indexes. No rebaking." };
         var log=new TextBox { Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical };
         layout.Controls.Add(buttons,0,0);layout.Controls.Add(status,0,1);layout.Controls.Add(log,0,2);
         Controls.Add(layout);

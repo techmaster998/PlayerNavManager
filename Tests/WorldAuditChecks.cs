@@ -43,6 +43,40 @@ internal static class WorldAuditChecks
             if(paths.Length!=1||paths[0].Route.Length!=2||paths[0].Route[1].Point!=new Vector3(4,4,0)||
                 Math.Abs(paths[0].Distance-Math.Sqrt(72))>.001)
                 throw new Exception("Static route crosses a disconnected floor or has an invalid portal/distance.");
+            // Generate actual binary sidecars from a compressed detailed
+            // mesh and check that all reachable polygons (not just exit
+            // targets) have a tree parent, while a separate floor does not.
+            var detailed=new Surface(linked.Vertices,linked.Polygons)
+            {
+                Detail=linked.Polygons.Select(p=>new SurfaceDetail(p.Corners.Select(k=>linked.Vertices[k]).ToArray(),[0,1,2])).ToArray()
+            };
+            string source=Path.Combine(root,"detail.pnav"),prefix=Path.Combine(root,"endpoint");
+            using(var memory=new MemoryStream())
+            {
+                Cache.Write(memory,detailed);File.WriteAllBytes(source,PNavCodec.Encode(memory.ToArray(),CompressionProfile.Fast));
+            }
+            if(!EndpointIndex.WriteLocator(prefix,detailed,source,123,default))throw new Exception("Compressed endpoint locator absent.");
+            var detailBuilder=new GateRouteBuilder(detailed,default);
+            var entrance=new GateRouteBuilder.Endpoint(1,new(1,1,0),[0]);
+            _=detailBuilder.Build(entrance,Array.Empty<GateRouteBuilder.Endpoint>(),default,
+                (parent,portals,closed)=>EndpointIndex.WriteTree(prefix,123,entrance,parent,portals,closed,default)).ToArray();
+            using(var tree=new BinaryReader(File.OpenRead(prefix+"-c1.pnt")))
+            {
+                if(!tree.ReadBytes(4).SequenceEqual("PNT1"u8.ToArray())||tree.ReadUInt32()!=123||tree.ReadUInt32()!=1||tree.ReadUInt32()!=3)
+                    throw new Exception("Invalid endpoint tree header.");
+                tree.BaseStream.Position=28;
+                if(tree.ReadUInt16()!=0)throw new Exception("Expected entrance root.");
+                tree.BaseStream.Position=42;
+                if(tree.ReadUInt16()!=0||tree.ReadSingle()!=4||tree.ReadSingle()!=4)throw new Exception("Expected reciprocal portal.");
+                tree.BaseStream.Position=56;
+                if(tree.ReadUInt16()!=ushort.MaxValue)throw new Exception("Disconnected floor included.");
+            }
+            using(var locator=new BinaryReader(File.OpenRead(prefix+".pne")))
+            {
+                if(!locator.ReadBytes(4).SequenceEqual("PNE1"u8.ToArray())||locator.ReadUInt32()!=123||
+                    locator.ReadUInt32()!=new FileInfo(source).Length||locator.ReadUInt32()!=EndpointIndex.CompressedIdentity(source)!.Value.Signature||
+                    locator.ReadUInt32()!=3)throw new Exception("Invalid endpoint locator header.");
+            }
             // The 16-yalm catalog crossing uses the same exact-floor and
             // trajectory checks as shorter crossings; no baking required.
             string extra=Path.Combine(modules,"zone_lines_extended.lua");
