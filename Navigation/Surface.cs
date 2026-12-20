@@ -75,7 +75,14 @@ internal static class Cache
     public static Surface Read(Stream stream)
     {
         using var r=new BinaryReader(stream,System.Text.Encoding.UTF8,true);
-        if(!r.ReadBytes(4).AsSpan().SequenceEqual("PNAV"u8)) throw new InvalidDataException("Expected PNAV.");
+        var magic=r.ReadBytes(4);
+        if(PNavCodec.IsEnvelope(magic))
+        {
+            stream.Position-=4;
+            using var decoded=new MemoryStream(PNavCodec.Decode(stream),false);
+            return Read(decoded);
+        }
+        if(!magic.AsSpan().SequenceEqual("PNAV"u8)) throw new InvalidDataException("Expected PNAV.");
         int version=r.ReadUInt16();
         if(version is not (1 or 2)) throw new InvalidDataException("Unsupported PNAV version.");
         var v=new Vector3[r.ReadUInt16()];

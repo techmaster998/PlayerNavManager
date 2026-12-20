@@ -55,7 +55,7 @@ internal static class WorldAudit
             string missing="MISSING_MESH";
             if(files.TryGetValue(z,out var path))
             {
-                try { using var stream=File.OpenRead(path); mesh=Cache.Read(stream); stream.Position=0; index.WriteLine($"mesh\t{z}\t{Fingerprint(stream)}"); }
+                try { using var stream=PNavCodec.OpenPayload(path); mesh=Cache.Read(stream); stream.Position=0; index.WriteLine($"mesh\t{z}\t{Fingerprint(stream)}"); }
                 catch(Exception) { missing="INVALID_MESH"; }
             }
             var regions=mesh==null?Array.Empty<int>():Regions(mesh);

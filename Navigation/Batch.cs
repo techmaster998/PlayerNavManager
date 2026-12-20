@@ -72,8 +72,9 @@ internal static class Batch
 
     private static bool IsV1(string path)
     {
-        try { using var r=new BinaryReader(File.OpenRead(path)); return r.ReadBytes(4).AsSpan().SequenceEqual("PNAV"u8) && r.ReadUInt16()==1; }
+        try { using var r=new BinaryReader(PNavCodec.OpenPayload(path)); return r.ReadBytes(4).AsSpan().SequenceEqual("PNAV"u8) && r.ReadUInt16()==1; }
         catch(IOException) { return false; }
+        catch(InvalidDataException) { return false; }
         catch(UnauthorizedAccessException) { return false; }
     }
 

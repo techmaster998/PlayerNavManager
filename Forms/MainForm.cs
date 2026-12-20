@@ -53,9 +53,20 @@ internal sealed class MainForm : Form
         var world = new TabPage("World Connectivity");
         world.Controls.Add(new WorldAuditPanel(() => paths.Text, () => panel.Folders.Output));
         tabs.TabPages.Add(world);
+        var compression=new CompressionPanel(() => Directory.Exists(panel.Folders.Output)?panel.Folders.Output:Path.Combine(paths.Text,"data"));
+        var optimize=new TabPage("Mesh compression");
+        optimize.Controls.Add(compression);
+        tabs.TabPages.Add(optimize);
         FormClosing += (_, e) =>
         {
-            if (!batch.Running || e.CloseReason != CloseReason.UserClosing) return;
+            if (e.CloseReason != CloseReason.UserClosing) return;
+            if (compression.Running)
+            {
+                e.Cancel=true;
+                MessageBox.Show(this,"Stop the mesh compression batch before closing.");
+                return;
+            }
+            if (!batch.Running) return;
             e.Cancel = true;
             MessageBox.Show(this, "Choose Stop after current and wait for this zone to finish before closing.");
         };

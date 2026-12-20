@@ -14,7 +14,7 @@ internal static class WorldAuditChecks
             Directory.CreateDirectory(data);
             string baseFile=Path.Combine(modules,"zone_lines.lua");
             File.WriteAllText(baseFile,"return {\n{1,2,1,1,0,3,1,1,1},\n{2,1,1,1,0,3,1,1,1},\n}\n");
-            var mesh=new Surface([new(0,0,0),new(40,0,0),new(0,40,0)],
+            var mesh=new Surface([new(0,0,0),new(40,0,0),new(0,40,0),..Enumerable.Repeat(new Vector3(0,0,0),128)],
                 [new([0,1,2],[-1,-1,-1])]);
             for(int z=1;z<=3;z++)
             {
@@ -42,7 +42,18 @@ internal static class WorldAuditChecks
                !updated.Contains("2\tc1\tc2") || !updated.Contains("2\tc1\tc3") ||
                !updated.Contains("2\tc4\tc2") || !updated.Contains("3\tc3\tc4"))
                 throw new Exception("Supplemental catalog IDs or connectivity incorrect.");
-            Console.WriteLine("Base and supplemental world-index checks passed.");
+            // Envelope conversion must not change the generated world index.
+            foreach(string file in Directory.EnumerateFiles(data,"*.pnav"))
+            {
+                var raw=File.ReadAllBytes(file);
+                var optimized=PNavCodec.Encode(raw,CompressionProfile.Compact);
+                if(!PNavCodec.IsEnvelope(optimized)) throw new Exception("Expected compressed audit fixture.");
+                File.WriteAllBytes(file,optimized);
+            }
+            WorldAudit.Run(root,data,report,progress);
+            if(!File.ReadAllLines(index).SequenceEqual(updated))
+                throw new Exception("Compression changed world connectivity or fingerprints.");
+            Console.WriteLine("Base, supplemental and compressed world-index checks passed.");
         }
         finally
         {

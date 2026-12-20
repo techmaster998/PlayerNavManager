@@ -149,3 +149,30 @@ append `-- "C:\Maps\King Ranperre's Tomb.obj"` for a local file. Checks include
 serialization round-trip, portal agreement, connectivity and truncated file rejection.
 
 The baker ignores unreferenced vertices and coarsens XY or Z resolution if needed to stay within the raster budget. Auto-fit shows the effective resolution. Verify narrow passages and stairs after an adjustment.
+
+### Mesh compression (0.3.13)
+
+The **Mesh compression** tab is independent of Batch bake. Choose the folder
+containing existing `.pnav` files and a separate, non-nested destination.
+
+- **Analyze** validates the existing meshes and lists disk and raw sizes.
+- **Benchmark** tries Fast (LZ4) and Compact (DEFLATE), checks exact round trips,
+  and reports per-file sizes and .NET encode/decode timings without converting
+  files on disk. These timings are not Windower loading times.
+- **Compress / Resume** publishes only verified, smaller files (or copies
+  originals when there is no saving), keeping their `.pnav` names. A rerun
+  skips verified matching output; different or damaged existing files are
+  reported, not replaced. **Decompress** restores exact original PNAV bytes.
+- **Verify** validates Source and compares decoded bytes against Destination;
+  clear Destination to check Source alone. Conversion and comparison preserve
+  and check `.pnav.maps`, `.points.tsv`, and `world-index.tsv`. Diagnostics,
+  logs, personal settings and marks are intentionally not copied.
+- Stop cancels between blocks or files; only verified complete files are
+  published. TSV reports are in the Manager's local application data
+  `diagnostics/compression` directory, accessible from **Reports**.
+
+Install PlayerNav 0.8.8-test.4 or later before using optimized meshes in-game.
+Keep the original files as a backup, test a small selection, and only then
+replace the data copies while PlayerNav is unloaded. The world index does not
+need regeneration after lossless conversion. Manager's geometry viewer and
+World Connectivity audit accept either raw or optimized meshes.
