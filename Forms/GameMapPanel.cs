@@ -100,7 +100,7 @@ internal sealed class GameMapPanel:UserControl
             {
                 var results=await Task.Run(()=>GameMapImport.Run(location,target,rows,replace,progress,token));
                 int errors=results.Count(r=>r.Status.StartsWith("ERROR:",StringComparison.Ordinal));
-                status.Text=$"Finished: {results.Length-errors}/{results.Length} available · {errors} errors · {results.Sum(r=>r.Bytes)/1_000_000d:N1} MB. Reload PlayerNav. See Reports.";
+                status.Text=$"Finished: {results.Length-errors}/{results.Length} available · {errors} errors · {results.Sum(r=>r.Bytes)/1_000_000d:N1} MB. {GameMapProjection.Count(GameMapImport.Cache(target))} map projections. Reload PlayerNav.";
             }
             catch(OperationCanceledException){status.Text="Stopped. Already imported images stay available; run again to resume.";}
             catch(Exception ex){status.Text=ex.Message;}

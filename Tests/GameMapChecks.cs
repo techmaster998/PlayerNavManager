@@ -65,6 +65,23 @@ internal static class GameMapChecks
         Check(rows.Any(r=>r.Zone==231&&r.Map==0&&r.FileId==5477),"Northern San d'Oria ID");
         Check(GameMapImport.Select("230,231,232").Length==3,"pilot filter");
         Check(GameMapImport.Select("2").Length==3,"multiple floors");
+        var fixture=new byte[20000];
+        var entries=rows.Take(100).Concat(rows.Where(r=>r.Zone is 230 or 231 or 232)).ToArray();
+        for(int i=0;i<entries.Length;i++)
+        {
+            var r=entries[i];var record=fixture.AsSpan(101+14*i,14);
+            BinaryPrimitives.WriteUInt16LittleEndian(record,(ushort)r.Zone);
+            record[2]=(byte)r.Map;
+            int basis=r.FileId>=54295?54295:r.FileId>=53295?53295:5312;
+            record[4]=(byte)(basis==54295?2:basis==53295?1:0);
+            record[5]=unchecked((byte)-5);
+            BinaryPrimitives.WriteUInt16LittleEndian(record[8..],(ushort)(r.FileId-basis));
+            BinaryPrimitives.WriteInt16LittleEndian(record[10..],-256);
+            BinaryPrimitives.WriteInt16LittleEndian(record[12..],-255);
+        }
+        var projections=GameMapProjection.Extract(fixture,rows,default);
+        Check(projections.Length==entries.Length&&projections.Any(p=>p.Zone==231&&p.Map==0&&p.Scale==5&&p.X==-256&&p.Y==-255&&p.MapCount==1),"offline map records and signed offsets");
+        Check(GameMapProjection.Extract(new byte[1000],rows,default).Length==0,"unrecognized client metadata");
         var bitmap=GameMapDat.Decode(new MemoryStream(Bitmap8()));
         Check(bitmap.Rgb.AsSpan(0,3).SequenceEqual(new byte[]{255,0,0}),"palette / top row");
         Check(bitmap.Rgb.AsSpan((Side-1)*Side*3,3).SequenceEqual(new byte[]{0,0,255}),"bottom-up palette");
@@ -100,10 +117,16 @@ internal static class GameMapChecks
             Check(new ClientFileTable(game).Resolve(5478)==b,"VTABLE ROM selection");
             var selection=GameMapImport.Select("231 232");
             MapImportResult[] Run(bool refresh)=>GameMapImport.Run(game,addon,selection,refresh,null,default,reports);
+            File.WriteAllBytes(Path.Combine(game,"FFXiMain.dll"),fixture);
             Check(Run(false).All(r=>r.Status=="Imported"),"import installed maps");
+            string cache=GameMapImport.Cache(addon),tile=Path.Combine(cache,"231_0.bgr");
+            Check(GameMapProjection.Count(cache)==entries.Length,"projection catalog written");
+            Check(GameMapProjection.ValidTile(tile)&&File.ReadAllBytes(tile).AsSpan(5,3).SequenceEqual(new byte[]{0,0,255}),"thumbnail BGR");
+            File.Delete(tile);
             string output=Path.Combine(GameMapImport.Cache(addon),"231_0.png");
             Check(GameMapDat.ValidPng(output,out int size)&&size==Side,"validated output");
-            Check(Run(false).All(r=>r.Status=="Already imported"),"resume");
+            Check(Run(false).All(r=>r.Status=="Already imported")&&GameMapProjection.ValidTile(tile),"resume and backfill atlas tile");
+            Check(File.ReadAllBytes(Path.Combine(game,"FFXiMain.dll")).SequenceEqual(fixture),"DLL untouched");
             var edited=File.ReadAllBytes(output);edited[45]^=1;File.WriteAllBytes(output,edited);
             Check(!GameMapDat.ValidPng(output,out _),"CRC rejects corruption");
             Check(Run(false)[0].Status.StartsWith("ERROR:"),"no silent replacement");

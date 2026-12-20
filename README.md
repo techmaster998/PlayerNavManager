@@ -200,8 +200,20 @@ local and must not be included in distribution. FFXIDB override images,
 when available, retain priority in PlayerNav. Reload PlayerNav
 0.8.8-test.5 or newer, enable game maps in Settings, and use Journey's
 Current zone view. `//pn ffxidb status` diagnoses the current map source.
-The multi-zone atlas is still mesh-based until future-zone map coordinates
-can be obtained reliably.
+Manager 0.3.15 adds local 192×192 BGR thumbnails and a
+`projections.tsv` catalog for PlayerNav's Entire journey view. Re-run
+Game maps with the existing zone selection; valid PNGs are retained and
+missing thumbnails are backfilled. The batch reads (never modifies)
+`FFXiMain.dll` from the installed game and uses the map-ID catalog to
+identify its coordinate records without a fixed client address. The
+completion status reports the number of matched projections. If the
+client table cannot be identified, current-zone maps remain available
+and future zones use mesh fallbacks. The atlas only projects single-map
+zones offline because map bounds alone cannot determine dungeon floors.
+All cache files stay under `data/map-images/`. Importing all 640 thumbnails
+adds about 71 MB before filesystem overhead. No mesh rebake is needed.
+
+Map metadata layout reference: [boussole](https://github.com/loonsies/boussole/blob/main/src/map.lua).
 
 File-ID provenance: numeric zone/map/file-ID associations in
 `Navigation/MapDats.tsv` are from Windower ResourceExtractor's

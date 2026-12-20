@@ -123,6 +123,7 @@ internal static class GameMapImport
         string report=Path.Combine(reportFolder,$"map-import-{DateTime.Now:yyyyMMdd-HHmmss}-{Guid.NewGuid():N}.tsv");
         using var log=new StreamWriter(report){AutoFlush=true};
         log.WriteLine("zone\tmap\tfile_id\tdat\tpixels\tbytes\tstatus");
+        GameMapProjection.Import(game,destination,Catalog(),cancel);
         var results=new List<MapImportResult>();
         foreach(var row in rows)
         {
@@ -130,6 +131,7 @@ internal static class GameMapImport
             string dat="",status;int size=0;long bytes=0;
             string target=Path.Combine(destination,$"{row.Zone}_{row.Map}.png");
             string? temp=null;
+            string tile=Path.ChangeExtension(target,".bgr");
             try
             {
                 if(File.Exists(target)&&(File.GetAttributes(target)&FileAttributes.ReparsePoint)!=0)
@@ -138,6 +140,11 @@ internal static class GameMapImport
                 bool isExisting=File.Exists(target);
                 if(!refresh&&GameMapDat.ValidPng(target,out size))
                 {
+                    if(!GameMapProjection.ValidTile(tile))
+                    {
+                        using var source=new FileStream(dat,FileMode.Open,FileAccess.Read,FileShare.ReadWrite);
+                        GameMapProjection.WriteTile(tile,GameMapDat.Decode(source),cancel);
+                    }
                     bytes=new FileInfo(target).Length;status="Already imported";
                 }
                 else if(isExisting&&!refresh)
@@ -147,6 +154,7 @@ internal static class GameMapImport
                     using var f=new FileStream(dat,FileMode.Open,FileAccess.Read,FileShare.ReadWrite);
                     var image=GameMapDat.Decode(f);
                     size=image.Width;
+                    GameMapProjection.WriteTile(tile,image,cancel);
                     cancel.ThrowIfCancellationRequested();
                     temp=target+"."+Guid.NewGuid().ToString("N")+".tmp";
                     using(var output=new FileStream(temp,FileMode.CreateNew,FileAccess.Write,FileShare.None))
