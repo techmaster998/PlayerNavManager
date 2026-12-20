@@ -50,6 +50,28 @@ internal static class WorldAuditChecks
             {
                 Detail=linked.Polygons.Select(p=>new SurfaceDetail(p.Corners.Select(k=>linked.Vertices[k]).ToArray(),[0,1,2])).ToArray()
             };
+            foreach(var surface in new[]{linked,detailed})
+            {
+                var ids=new[]{0,0,2};
+                var probe=new WorldAudit.GateProbe(surface,ids,default);
+                var random=new Random(7);
+                for(int i=0;i<1000;i++)
+                {
+                    Vector3 pt=new((float)random.NextDouble()*80-40,(float)random.NextDouble()*80-40,i%8);
+                    if(i==0)pt=new(1,1,5);
+                    if(i==1)pt=new(4,4,0);
+                    if(!probe.At(pt).SequenceEqual(WorldAudit.Probe(surface,ids,pt)))
+                        throw new Exception("Spatial probe changed exact-floor results.");
+                }
+            }
+            // Large polygons use the conservative global bucket and still
+            // participate in deterministic height ties.
+            var wide=new Surface([new(-500,0,0),new(500,0,0),new(0,500,0),
+                new(0,0,1),new(1,0,1),new(0,1,1)],
+                [new([0,1,2],[-1,-1,-1]),new([3,4,5],[-1,-1,-1])]);
+            var wp=new WorldAudit.GateProbe(wide,[0,1],default);
+            var edge=new Vector3(.1f,.1f,.5f);
+            if(!wp.At(edge).SequenceEqual(WorldAudit.Probe(wide,[0,1],edge)))throw new Exception("Global probe order");
             string source=Path.Combine(root,"detail.pnav"),prefix=Path.Combine(root,"endpoint");
             using(var memory=new MemoryStream())
             {
@@ -108,6 +130,13 @@ internal static class WorldAuditChecks
             }
             catch(OperationCanceledException){}
             if(File.ReadAllText(index)!=current)throw new Exception("Cancelled audit replaced valid index.");
+            try
+            {
+                WorldAudit.Run(root,data,index,progress);
+                throw new Exception("Expected index collision rejection.");
+            }
+            catch(InvalidOperationException){}
+            if(File.ReadAllText(index)!=current)throw new Exception("Report overwrote active index.");
             Console.WriteLine("Base, supplemental and compressed world-index, gate routes and cancellation checks passed.");
         }
         finally

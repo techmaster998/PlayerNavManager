@@ -37,6 +37,10 @@ internal static class WorldAudit
                 (!files.ContainsKey(z)||Path.GetFileName(file).Contains(" - "))) files[z]=file;
         }
         if(files.Count==0) throw new InvalidDataException("No PNAV files found.");
+        string target=Path.GetFullPath(Path.Combine(addon,"data","world-index.tsv"));
+        if(new[]{report,report+".index.tsv",report+".candidates.tsv",report+".regions.tsv"}
+            .Any(p=>string.Equals(Path.GetFullPath(p),target,StringComparison.OrdinalIgnoreCase)))
+            throw new InvalidOperationException("Choose a diagnostic report path separate from the active world index.");
         using var writer=new StreamWriter(report);
         writer.WriteLine("zone\tedge\tkind\tstatus\tx\ty\testimated_z\tmesh_z\tdelta\tregions");
         using var suggestions=new StreamWriter(report+".candidates.tsv");
@@ -61,7 +65,9 @@ internal static class WorldAudit
                 try { using var stream=PNavCodec.OpenPayload(path); mesh=Cache.Read(stream); stream.Position=0; meshHash=Fingerprint(stream);index.WriteLine($"mesh\t{z}\t{meshHash}"); }
                 catch(Exception) { missing="INVALID_MESH"; }
             }
+            cancel.ThrowIfCancellationRequested();
             var regions=mesh==null?Array.Empty<int>():Regions(mesh);
+            var probe=mesh==null?null:new GateProbe(mesh,regions,cancel);
             var entries=new List<(int Id,int[] Regions)>();
             var exits=new List<(int Id,int[] Regions)>();
             var entryPoints=new List<GateRouteBuilder.Endpoint>();
@@ -69,7 +75,7 @@ internal static class WorldAudit
             void Check(Gate g,bool entry,Vector3? point)
             {
                 cancel.ThrowIfCancellationRequested();
-                var hits=mesh!=null && point.HasValue?Probe(mesh,regions,point.Value):new List<Hit>();
+                var hits=mesh!=null && point.HasValue?probe!.At(point.Value):new List<Hit>();
                 var best=hits.OrderBy(h=>h.Delta).FirstOrDefault();
                 var valid=best!=null && best.Delta<1.25f?hits.Where(h=>Math.Abs(h.Height-best.Height)<=.10001f && h.Delta<1.25f).Select(h=>h.Region).Distinct().Order().ToArray():Array.Empty<int>();
                 string status=mesh==null?missing:point==null?"MISSING_LANDING":best==null?"NO_COVERAGE":valid.Length==0?"HEIGHT_MISMATCH":"OK";
@@ -86,8 +92,9 @@ internal static class WorldAudit
                     int steps=(int)Math.Ceiling(Vector2.Distance(new(point.Value.X,point.Value.Y),g.Trigger)/.6f);
                     for(int step=1;step<=steps;step++)
                     {
+                        cancel.ThrowIfCancellationRequested();
                         var xy=Vector2.Lerp(new(point.Value.X,point.Value.Y),g.Trigger,(float)step/steps);
-                        var next=Probe(mesh,regions,new(xy.X,xy.Y,h)).OrderBy(v=>v.Delta).FirstOrDefault();
+                        var next=probe!.At(new(xy.X,xy.Y,h)).OrderBy(v=>v.Delta).FirstOrDefault();
                         if(next==null || next.Delta>.75f || !valid.Contains(next.Region))
                         { status="CROSSING_FAILED";valid=Array.Empty<int>();break; }
                         h=next.Height;
@@ -147,10 +154,15 @@ internal static class WorldAudit
         }
         cancel.ThrowIfCancellationRequested();
         index.Dispose();
-        var target=Path.Combine(addon,"data","world-index.tsv");
-        var temp=target+".tmp";
-        File.Copy(report+".index.tsv",temp,true);
-        File.Move(temp,target,true);
+        Directory.CreateDirectory(Path.GetDirectoryName(target)!);
+        var temp=target+"."+Guid.NewGuid().ToString("N")+".tmp";
+        try
+        {
+            File.Copy(report+".index.tsv",temp);
+            cancel.ThrowIfCancellationRequested();
+            File.Move(temp,target,true);
+        }
+        finally { if(File.Exists(temp)) File.Delete(temp); }
         return $"{passed} / {count} catalog endpoints passed exact-floor checks. {routes} directional static routes generated; {endpointZones} fast endpoint indexes generated for compressed PNAV. Report: {report}";
     }
     private static long Fingerprint(string path)
@@ -180,10 +192,53 @@ internal static class WorldAudit
         }
         return ids;
     }
-    private static List<Hit> Probe(Surface mesh,int[] regions,Vector3 p)
+    // A conservative XY broad phase only: final triangle and height checks
+    // are exactly the original probe, including ordering and overlapping floors.
+    internal sealed class GateProbe
+    {
+        private readonly Surface mesh;
+        private readonly int[] regions;
+        private readonly Dictionary<(int,int),List<int>> grid=new();
+        private readonly List<int> wide=new();
+        private readonly bool fullScan;
+        private static int Cell(float v)=>(int)Math.Floor(v/32);
+        internal GateProbe(Surface mesh,int[] regions,CancellationToken cancel)
+        {
+            this.mesh=mesh;this.regions=regions;
+            int references=0;
+            for(int i=0;i<mesh.Polygons.Length;i++)
+            {
+                if((i&127)==0)cancel.ThrowIfCancellationRequested();
+                var vertices=mesh.Detail!=null?mesh.Detail[i].Vertices:
+                    mesh.Polygons[i].Corners.Select(k=>mesh.Vertices[k]).ToArray();
+                float l=vertices.Min(v=>v.X),r=vertices.Max(v=>v.X);
+                float b=vertices.Min(v=>v.Y),t=vertices.Max(v=>v.Y);
+                // Include barycentric edge tolerance and float rounding.
+                float pad=.05f+.001f*Math.Max(r-l,t-b);
+                int x0=Cell(l-pad),x1=Cell(r+pad),y0=Cell(b-pad),y1=Cell(t+pad);
+                long cells=(long)(x1-x0+1)*(y1-y0+1);
+                if(cells>64){wide.Add(i);continue;}
+                if(references+cells>500000){grid.Clear();wide.Clear();fullScan=true;return;}
+                references+=(int)cells;
+                for(int x=x0;x<=x1;x++)for(int y=y0;y<=y1;y++)
+                {
+                    if(!grid.TryGetValue((x,y),out var ids))grid[(x,y)]=ids=new();
+                    ids.Add(i);
+                }
+            }
+        }
+        internal IEnumerable<int> Candidates(Vector3 p)
+        {
+            if(fullScan)return Enumerable.Range(0,mesh.Polygons.Length);
+            if(!grid.TryGetValue((Cell(p.X),Cell(p.Y)),out var ids))return wide;
+            return wide.Count==0?ids:ids.Concat(wide).Order();
+        }
+        internal List<Hit> At(Vector3 p)=>Probe(mesh,regions,p,Candidates(p));
+    }
+    internal static List<Hit> Probe(Surface mesh,int[] regions,Vector3 p,IEnumerable<int>? candidates=null)
     {
         var hits=new List<Hit>();
-        for(int i=0;i<mesh.Polygons.Length;i++)
+        foreach(int i in candidates??Enumerable.Range(0,mesh.Polygons.Length))
         {
             var corners=mesh.Polygons[i].Corners;
             float? h=null;
