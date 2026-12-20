@@ -4,6 +4,7 @@ using System.Numerics;
 GeometryProfileChecks.Run();
 WorldAuditChecks.Run();
 CompressionChecks.Run();
+GameMapChecks.Run();
 ObjParserChecks.Run();
 DirectRecastChecks.Run();
 if(args is ["--provider",var providerPath]) { DirectRecastChecks.Compare(Source.Load(providerPath),new(Detail:true)); return; }

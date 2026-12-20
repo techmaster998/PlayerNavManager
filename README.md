@@ -176,3 +176,36 @@ Keep the original files as a backup, test a small selection, and only then
 replace the data copies while PlayerNav is unloaded. The world index does not
 need regeneration after lossless conversion. Manager's geometry viewer and
 World Connectivity audit accept either raw or optimized meshes.
+
+
+### Local game map import (0.3.14)
+
+**Game maps** imports available map textures directly from the user's
+installed FFXI DAT files. On Installation confirm the PlayerNav directory,
+then select Game maps and use Auto-detect or Browse for FINAL FANTASY XI.
+Use the San d'Oria test-zone shortcut (230/231/232) for a small first run;
+leave Zone IDs blank to import all 640 cataloged map IDs (231 zones).
+
+The importer resolves each numeric file ID through the installed
+`FTABLE.DAT` / `VTABLE.DAT`; it handles RGB/paletted bitmap and DXT map
+textures, writes CRC-checked PNGs to `data/map-images/`, and resumes from
+valid existing cache files. Refresh explicitly replaces generated images.
+Failures (missing DAT, unavailable ID, unsupported texture) are logged per
+map in `PlayerNavManager/diagnostics/map-import` in local application data,
+and do not prevent the rest of the batch. Stop cancels between maps or PNG
+rows without publishing unfinished images.
+
+No FFXI DAT, navigation mesh, or FFXIDB file is modified. Game images stay
+local and must not be included in distribution. FFXIDB override images,
+when available, retain priority in PlayerNav. Reload PlayerNav
+0.8.8-test.5 or newer, enable game maps in Settings, and use Journey's
+Current zone view. `//pn ffxidb status` diagnoses the current map source.
+The multi-zone atlas is still mesh-based until future-zone map coordinates
+can be obtained reliably.
+
+File-ID provenance: numeric zone/map/file-ID associations in
+`Navigation/MapDats.tsv` are from Windower ResourceExtractor's
+[MapDats.json](https://github.com/Windower/ResourceExtractor/blob/master/MapDats.json)
+(blob 774018d7e2ba7770f7362c02cdcc52349a9c321c); no extractor code or game
+image assets are bundled. DAT texture record format was cross-checked
+against Windower's documented extractor implementation.

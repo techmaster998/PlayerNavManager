@@ -57,9 +57,19 @@ internal sealed class MainForm : Form
         var optimize=new TabPage("Mesh compression");
         optimize.Controls.Add(compression);
         tabs.TabPages.Add(optimize);
+        var maps=new GameMapPanel(() => paths.Text);
+        var mapsTab=new TabPage("Game maps");
+        mapsTab.Controls.Add(maps);
+        tabs.TabPages.Add(mapsTab);
         FormClosing += (_, e) =>
         {
             if (e.CloseReason != CloseReason.UserClosing) return;
+            if (maps.Running)
+            {
+                e.Cancel=true;
+                MessageBox.Show(this,"Stop the map import before closing.");
+                return;
+            }
             if (compression.Running)
             {
                 e.Cancel=true;

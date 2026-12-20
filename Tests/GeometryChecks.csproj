@@ -8,6 +8,7 @@
   <ItemGroup>
     <Compile Include="../Navigation/*.cs" />
     <EmbeddedResource Include="../Navigation/Zones.txt" LogicalName="Zones.txt" />
+    <EmbeddedResource Include="../Navigation/MapDats.tsv" LogicalName="MapDats.tsv" />
     <Compile Include="../Services/FolderDefaults.cs" />
     <PackageReference Include="DotRecast.Recast" Version="2026.3.1" />
   </ItemGroup>
