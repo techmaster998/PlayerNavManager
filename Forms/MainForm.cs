@@ -51,7 +51,8 @@ internal sealed class MainForm : Form
         queue.Controls.Add(batch);
         tabs.TabPages.Add(queue);
         var world = new TabPage("World Connectivity");
-        world.Controls.Add(new WorldAuditPanel(() => paths.Text, () => panel.Folders.Output));
+        var worldPanel=new WorldAuditPanel(() => paths.Text, () => panel.Folders.Output);
+        world.Controls.Add(worldPanel);
         tabs.TabPages.Add(world);
         var compression=new CompressionPanel(() => Directory.Exists(panel.Folders.Output)?panel.Folders.Output:Path.Combine(paths.Text,"data"));
         var optimize=new TabPage("Mesh compression");
@@ -64,6 +65,12 @@ internal sealed class MainForm : Form
         FormClosing += (_, e) =>
         {
             if (e.CloseReason != CloseReason.UserClosing) return;
+            if (worldPanel.Running)
+            {
+                e.Cancel=true;
+                MessageBox.Show(this,"Stop the world route build before closing.");
+                return;
+            }
             if (maps.Running)
             {
                 e.Cancel=true;

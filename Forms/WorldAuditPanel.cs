@@ -2,6 +2,8 @@ using PlayerNavManager.Navigation;
 namespace PlayerNavManager.Forms;
 internal sealed class WorldAuditPanel : UserControl
 {
+    private CancellationTokenSource? pending;
+    internal bool Running=>pending!=null;
     public WorldAuditPanel(Func<string> addon,Func<string> output)
     {
         Dock=DockStyle.Fill;
@@ -10,9 +12,14 @@ internal sealed class WorldAuditPanel : UserControl
         layout.RowStyles.Add(new RowStyle(SizeType.Absolute,40));
         layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));
         var run=new Button { Text="Validate All Zones",AutoSize=true };
-        var status=new Label { Dock=DockStyle.Fill,Text="Read-only catalog floor and region audit. No rebaking." };
+        var build=new CheckBox {Text="Precompute gate-to-gate routes",Checked=true,AutoSize=true};
+        var stop=new Button {Text="Stop",Enabled=false,AutoSize=true};
+        stop.Click+=(_,_)=>pending?.Cancel();
+        var buttons=new FlowLayoutPanel { Dock=DockStyle.Fill };
+        buttons.Controls.AddRange([run,build,stop]);
+        var status=new Label { Dock=DockStyle.Fill,Text="Validate existing meshes and generate static routes. No rebaking." };
         var log=new TextBox { Dock=DockStyle.Fill,Multiline=true,ReadOnly=true,ScrollBars=ScrollBars.Vertical };
-        layout.Controls.Add(run,0,0);layout.Controls.Add(status,0,1);layout.Controls.Add(log,0,2);
+        layout.Controls.Add(buttons,0,0);layout.Controls.Add(status,0,1);layout.Controls.Add(log,0,2);
         Controls.Add(layout);
         run.Click+=async (_,_)=>{
             string root=addon().Trim().Trim('"');
@@ -27,15 +34,17 @@ internal sealed class WorldAuditPanel : UserControl
             }
             if(dialog.ShowDialog(this)!=DialogResult.OK)return;
             string folder=output(),report=dialog.FileName;
-            run.Enabled=false;log.Clear();
+            run.Enabled=false;build.Enabled=false;stop.Enabled=true;log.Clear();
+            bool routes=build.Checked;pending=new CancellationTokenSource();var token=pending.Token;
             var progress=new Progress<string>(s=>{if(!IsDisposed)status.Text=s;});
             try
             {
-                var result=await Task.Run(()=>WorldAudit.Run(root,folder,report,progress));
-                if(!IsDisposed){log.Text=result;status.Text="Audit complete.";}
+                var result=await Task.Run(()=>WorldAudit.Run(root,folder,report,progress,routes,token));
+                if(!IsDisposed){log.Text=result;status.Text=routes?"Route database build complete. Reload PlayerNav.":"Audit complete.";}
             }
+            catch(OperationCanceledException){if(!IsDisposed)status.Text="Cancelled. Previous world index remains active.";}
             catch(Exception ex){if(!IsDisposed){log.Text=ex.Message;status.Text="Audit failed.";}}
-            finally{if(!IsDisposed)run.Enabled=true;}
+            finally{pending.Dispose();pending=null;if(!IsDisposed){run.Enabled=true;build.Enabled=true;stop.Enabled=false;}}
         };
     }
 }

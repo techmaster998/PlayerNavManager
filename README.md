@@ -221,3 +221,25 @@ File-ID provenance: numeric zone/map/file-ID associations in
 (blob 774018d7e2ba7770f7362c02cdcc52349a9c321c); no extractor code or game
 image assets are bundled. DAT texture record format was cross-checked
 against Windower's documented extractor implementation.
+
+### Static gate-to-gate route database (0.3.16)
+
+Open **World Connectivity**, leave **Precompute gate-to-gate routes**
+checked, and press **Validate All Zones**. The batch calculates reachable
+directional corridors between audited catalog entrances and exits on
+existing PNAV meshes (raw or PNC1). It uses one multi-source shortest path
+search per incoming gate with detailed-height portal costs and reciprocal
+polygon links. No game files or navigation meshes are modified.
+
+A compact text waypoint stack per route is saved into
+`PlayerNav/data/gate-routes/` (one file per zone and fingerprint), and
+walking cost rows are published with `world-index.tsv` once the batch
+succeeds. Stop cancels the batch without replacing the active index; orphan
+cache files are inert. Keep the route folder and index when moving compressed
+meshes. Distinct mesh/catalog versions have distinct filenames; the old
+version can be removed once the new complete index has been tested.
+
+PlayerNav 0.8.9-test.1 decides which routes to use at runtime; local position,
+crossing checks, live recovery and avoidance are not frozen into the offline
+database. Real-world batch size and runtime depend on mesh complexity and
+number of gate pairs.

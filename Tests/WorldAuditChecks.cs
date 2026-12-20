@@ -30,6 +30,19 @@ internal static class WorldAuditChecks
             if(original.Any(s=>s.StartsWith("extended\t")) || !original.Contains("2\tc1\tc2"))
                 throw new Exception("Base world index not preserved.");
 
+            if(!original.Any(s=>s.StartsWith("route\t2\tc1\tc2\t"))||
+               !Directory.EnumerateFiles(Path.Combine(data,"gate-routes"),"*.tsv").Any())
+                throw new Exception("Static route database was not written.");
+            // Gate cache respects reciprocal links and disconnected floors.
+            var linked=new Surface([new(0,0,0),new(8,0,0),new(0,8,0),new(8,8,0),
+                new(0,0,6),new(8,0,6),new(0,8,6)],
+                [new([0,1,2],[-1,1,-1]),new([2,1,3],[0,-1,-1]),new([4,5,6],[-1,-1,-1])]);
+            var builder=new GateRouteBuilder(linked,default);
+            var paths=builder.Build(new(1,new(1,1,0),[0]),
+                [new(2,new(7,7,0),[1]),new(3,new(1,1,6),[2])],default).ToArray();
+            if(paths.Length!=1||paths[0].Route.Length!=2||paths[0].Route[1].Point!=new Vector3(4,4,0)||
+                Math.Abs(paths[0].Distance-Math.Sqrt(72))>.001)
+                throw new Exception("Static route crosses a disconnected floor or has an invalid portal/distance.");
             // The 16-yalm catalog crossing uses the same exact-floor and
             // trajectory checks as shorter crossings; no baking required.
             string extra=Path.Combine(modules,"zone_lines_extended.lua");
@@ -53,7 +66,15 @@ internal static class WorldAuditChecks
             WorldAudit.Run(root,data,report,progress);
             if(!File.ReadAllLines(index).SequenceEqual(updated))
                 throw new Exception("Compression changed world connectivity or fingerprints.");
-            Console.WriteLine("Base, supplemental and compressed world-index checks passed.");
+            var current=File.ReadAllText(index);
+            try
+            {
+                WorldAudit.Run(root,data,report,progress,true,new CancellationToken(true));
+                throw new Exception("Expected cancellation.");
+            }
+            catch(OperationCanceledException){}
+            if(File.ReadAllText(index)!=current)throw new Exception("Cancelled audit replaced valid index.");
+            Console.WriteLine("Base, supplemental and compressed world-index, gate routes and cancellation checks passed.");
         }
         finally
         {

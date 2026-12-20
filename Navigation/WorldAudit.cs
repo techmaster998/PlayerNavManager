@@ -6,8 +6,8 @@ namespace PlayerNavManager.Navigation;
 internal static class WorldAudit
 {
     internal record Gate(int Id,int From,int To,Vector3 Local,Vector2 Arrival,Vector2 Trigger);
-    internal record Hit(int Region,float Height,float Delta);
-    internal static string Run(string addon,string folder,string report,IProgress<string> progress)
+    internal record Hit(int Region,float Height,float Delta,int Poly);
+    internal static string Run(string addon,string folder,string report,IProgress<string> progress,bool buildRoutes=true,CancellationToken cancel=default)
     {
         var gates=new List<Gate>();
         var catalogPath=Path.Combine(addon,"modules","zone_lines.lua");
@@ -43,26 +43,32 @@ internal static class WorldAudit
         suggestions.WriteLine("zone\tedge\tkind\tmethod\tx\ty\tz\tregion");
         using var index=new StreamWriter(report+".index.tsv");
         index.WriteLine("PNWORLD2");
-        index.WriteLine($"catalog\t{Fingerprint(catalogPath)}");
-        if(hasExtended) index.WriteLine($"extended\t{Fingerprint(extendedPath)}");
+        long catalogHash=Fingerprint(catalogPath),extendedHash=hasExtended?Fingerprint(extendedPath):0;
+        index.WriteLine($"catalog\t{catalogHash}");
+        if(hasExtended) index.WriteLine($"extended\t{extendedHash}");
+        string routeDir=Path.Combine(addon,"data","gate-routes");
         using var regionReport=new StreamWriter(report+".regions.tsv");
         regionReport.WriteLine("zone\tregion\tpolygons\tboundary_edges\tmin_x\tmin_y\tmin_z\tmax_x\tmax_y\tmax_z\tentries\texits");
-        int count=0,passed=0;
+        int count=0,passed=0,routes=0;
         foreach(int z in gates.SelectMany(g=>new[]{g.From,g.To}).Distinct().Order())
         {
-            progress.Report($"Checking zone {z}...");
+            cancel.ThrowIfCancellationRequested();
+            progress.Report($"Checking zone {z}... ({routes} routes calculated)");
             Surface? mesh=null;
-            string missing="MISSING_MESH";
+            string missing="MISSING_MESH";long meshHash=0;
             if(files.TryGetValue(z,out var path))
             {
-                try { using var stream=PNavCodec.OpenPayload(path); mesh=Cache.Read(stream); stream.Position=0; index.WriteLine($"mesh\t{z}\t{Fingerprint(stream)}"); }
+                try { using var stream=PNavCodec.OpenPayload(path); mesh=Cache.Read(stream); stream.Position=0; meshHash=Fingerprint(stream);index.WriteLine($"mesh\t{z}\t{meshHash}"); }
                 catch(Exception) { missing="INVALID_MESH"; }
             }
             var regions=mesh==null?Array.Empty<int>():Regions(mesh);
             var entries=new List<(int Id,int[] Regions)>();
             var exits=new List<(int Id,int[] Regions)>();
+            var entryPoints=new List<GateRouteBuilder.Endpoint>();
+            var exitPoints=new List<GateRouteBuilder.Endpoint>();
             void Check(Gate g,bool entry,Vector3? point)
             {
+                cancel.ThrowIfCancellationRequested();
                 var hits=mesh!=null && point.HasValue?Probe(mesh,regions,point.Value):new List<Hit>();
                 var best=hits.OrderBy(h=>h.Delta).FirstOrDefault();
                 var valid=best!=null && best.Delta<1.25f?hits.Where(h=>Math.Abs(h.Height-best.Height)<=.10001f && h.Delta<1.25f).Select(h=>h.Region).Distinct().Order().ToArray():Array.Empty<int>();
@@ -76,7 +82,7 @@ internal static class WorldAudit
                 }
                 if(status=="OK" && !entry && mesh!=null && point.HasValue && best!=null)
                 {
-                    float h=best.Height;
+                    float h=correction?.Method=="UNIQUE_FLOOR"?correction.Point.Z:best.Height;
                     int steps=(int)Math.Ceiling(Vector2.Distance(new(point.Value.X,point.Value.Y),g.Trigger)/.6f);
                     for(int step=1;step<=steps;step++)
                     {
@@ -101,6 +107,12 @@ internal static class WorldAudit
                 string F(float? n)=>n?.ToString("R",CultureInfo.InvariantCulture)??"";
                 writer.WriteLine(string.Join("\t",z,g.Id,entry?"entry":"exit",status,F(point?.X),F(point?.Y),F(point?.Z),F(best?.Height),F(best?.Delta),string.Join(",",valid)));
                 (entry?entries:exits).Add((g.Id,valid));
+                if(buildRoutes&&mesh!=null&&point.HasValue&&best!=null&&valid.Length>0)
+                {
+                    float h=correction?.Method=="UNIQUE_FLOOR"?correction.Point.Z:best.Height;
+                    var polygons=hits.Where(v=>valid.Contains(v.Region)&&Math.Abs(v.Height-h)<=.10001f).Select(v=>v.Poly).Distinct().Order().ToArray();
+                    if(polygons.Length>0)(entry?entryPoints:exitPoints).Add(new(g.Id,new(point.Value.X,point.Value.Y,h),polygons));
+                }
             }
             foreach(var g in gates.Where(g=>g.From==z)) Check(g,false,g.Local);
             foreach(var g in gates.Where(g=>g.To==z))
@@ -114,13 +126,28 @@ internal static class WorldAudit
                 if(a.Regions.Intersect(b.Regions).Any()) index.WriteLine($"{z}\tc{a.Id}\tc{b.Id}");
                 writer.WriteLine($"{z}\t{a.Id}>{b.Id}\tpair\t{(a.Regions.Intersect(b.Regions).Any()?"CONNECTED":"REJECTED")}\t\t\t\t\t\t");
             }
+            if(buildRoutes&&mesh!=null&&entryPoints.Count>0&&exitPoints.Count>0)
+            {
+                progress.Report($"Calculating gate routes in zone {z}... ({routes} complete)");
+                var builder=new GateRouteBuilder(mesh,cancel);
+                IEnumerable<GateRouteBuilder.PathResult> Generate()
+                {
+                    foreach(var entry in entryPoints)
+                    {
+                        var reachable=exitPoints.Where(e=>entries.First(a=>a.Id==entry.Id).Regions.Intersect(exits.First(b=>b.Id==e.Id).Regions).Any()).ToArray();
+                        foreach(var route in builder.Build(entry,reachable,cancel)){routes++;yield return route;}
+                    }
+                }
+                GateRouteBuilder.WriteZone(routeDir,z,meshHash,catalogHash,extendedHash,Generate(),index,cancel);
+            }
         }
+        cancel.ThrowIfCancellationRequested();
         index.Dispose();
         var target=Path.Combine(addon,"data","world-index.tsv");
         var temp=target+".tmp";
         File.Copy(report+".index.tsv",temp,true);
         File.Move(temp,target,true);
-        return $"{passed} / {count} catalog endpoints passed exact-floor checks. Report: {report}";
+        return $"{passed} / {count} catalog endpoints passed exact-floor checks. {routes} directional static routes generated. Report: {report}";
     }
     private static long Fingerprint(string path)
     {
@@ -168,7 +195,7 @@ internal static class WorldAudit
                     if(s>=-.00001f && t>=-.00001f && s+t<=1.00001f){h=a.Z+s*u.Z+t*v.Z;break;}
                 }
             }
-            if(h.HasValue)hits.Add(new(regions[i],h.Value,Math.Abs(h.Value-p.Z)));
+            if(h.HasValue)hits.Add(new(regions[i],h.Value,Math.Abs(h.Value-p.Z),i));
         }
         return hits;
     }
