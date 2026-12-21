@@ -24,6 +24,12 @@ internal static class TransportationChecks
             if(!before.SequenceEqual(File.ReadAllBytes(Path.Combine(data,"1.pnav")))||File.ReadAllText(world)!="unchanged")
                 throw new Exception("Transportation changed existing mesh or index.");
             byte[] original=File.ReadAllBytes(path);
+            var report=TransportationBake.Build(root,data,new Progress<string>(),default);
+            if(!report.Contains("2 unchanged reused")||!original.SequenceEqual(File.ReadAllBytes(path)))
+                throw new Exception("Incremental graph failed.");
+            var locs=TransportationCatalog.Read(catalog).ToDictionary(p=>p.Id);
+            var result=TransportationSimulation.Plan(graph,locs,"hp:0","sg:1",new(0,0,false,new()),"cheapest");
+            if(result==null||result.Gil!=0||result.Tabs!=0||result.Steps.All(e=>e.Kind!="cross"))throw new Exception("Offline walk simulation failed.");
             using var cancelled=new CancellationTokenSource();cancelled.Cancel();
             try{TransportationBake.Build(root,data,new Progress<string>(),cancelled.Token);throw new Exception("Cancellation ignored.");}catch(OperationCanceledException){}
             if(!original.SequenceEqual(File.ReadAllBytes(path)))throw new Exception("Cancelled build replaced graph.");

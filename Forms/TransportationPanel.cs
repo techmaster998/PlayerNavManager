@@ -21,7 +21,9 @@ internal sealed class TransportationPanel : UserControl
         var load=new Button{Text="Load catalog / graph",AutoSize=true};
         var build=new Button{Text="Build transportation graph",AutoSize=true};
         var cancel=new Button{Text="Cancel",AutoSize=true,Enabled=false};
-        actions.Controls.AddRange([load,build,cancel,zones,search]);rows.Controls.Add(actions,0,0);rows.Controls.Add(status,0,1);
+        var simulate=new Button{Text="Offline simulator",AutoSize=true};
+        simulate.Click+=(_,_)=>{if(graph==null){status.Text="Load or build the graph first.";return;}using var dialog=new TransportationSimulatorDialog(graph,locations);dialog.ShowDialog(this);};
+        actions.Controls.AddRange([load,build,cancel,simulate,zones,search]);rows.Controls.Add(actions,0,0);rows.Controls.Add(status,0,1);
         var split=new SplitContainer{Dock=DockStyle.Fill,Orientation=Orientation.Vertical};
         split.Panel1.Controls.Add(table);split.Panel2.Controls.Add(map);rows.Controls.Add(split,0,2);
         table.Columns.Add("name","Location");table.Columns.Add("id","ID");table.Columns.Add("status","Mesh status");table.Columns.Add("source","Coordinate source");

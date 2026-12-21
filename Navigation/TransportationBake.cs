@@ -40,6 +40,21 @@ internal static class TransportationBake
         if(files.Count==0)throw new InvalidDataException("No PNAV meshes found.");
         var graph=new Graph(new(),new(),new());
         var checks=new List<string>();
+        string data=Path.Combine(addon,"data");
+        string output=Path.Combine(data,"transport-network.tsv");
+        string header=FormattableString.Invariant($"PNTRANS1\t{WorldAudit.Fingerprint(loc)}\t{WorldAudit.Fingerprint(catalog)}\t{(File.Exists(extended)?WorldAudit.Fingerprint(extended):0)}");
+        Graph? previous=null;
+        if(File.Exists(output))
+        {
+            try
+            {
+                using var r=File.OpenText(output);
+                if(r.ReadLine()==header)previous=ReadGraph(output);
+            }
+            catch(Exception ex) when(ex is IOException or InvalidDataException or ArgumentException or FormatException or OverflowException)
+            { previous=null; }
+        }
+        int reused=0;
         foreach(int z in gates.SelectMany(g=>new[]{g.From,g.To}).Concat(locations.Select(p=>p.Zone)).Distinct().Order())
         {
             cancel.ThrowIfCancellationRequested();
@@ -47,7 +62,19 @@ internal static class TransportationBake
             if(!files.TryGetValue(z,out var file)){checks.Add($"{z}\tmissing mesh");continue;}
             Surface mesh;
             long hash;
-            try{using var payload=PNavCodec.OpenPayload(file);mesh=Cache.Read(payload);payload.Position=0;hash=WorldAudit.Fingerprint(payload);}
+            try
+            {
+                using var payload=PNavCodec.OpenPayload(file);
+                hash=WorldAudit.Fingerprint(payload);
+                if(previous!=null&&previous.Meshes.TryGetValue(z,out long old)&&old==hash)
+                {
+                    graph.Meshes[z]=hash;
+                    foreach(var n in previous.Nodes.Values.Where(n=>n.Zone==z))graph.Nodes.Add(n.Id,n);
+                    foreach(var e in previous.Edges.Where(e=>e.Kind=="walk"&&previous.Nodes[e.From].Zone==z))graph.Edges.Add(e);
+                    reused++;continue;
+                }
+                payload.Position=0;mesh=Cache.Read(payload);
+            }
             catch(Exception ex) when(ex is IOException or InvalidDataException or ArgumentException or OverflowException){checks.Add($"{z}\tinvalid mesh");continue;}
             graph.Meshes[z]=hash;
             var regions=WorldAudit.Regions(mesh);var probe=new WorldAudit.GateProbe(mesh,regions,cancel);
@@ -101,14 +128,13 @@ internal static class TransportationBake
             if(graph.Nodes.ContainsKey(from)&&graph.Nodes.ContainsKey(to)) graph.Edges.Add(new(from,to,"cross",12));
         }
         cancel.ThrowIfCancellationRequested();
-        string data=Path.Combine(addon,"data");Directory.CreateDirectory(data);
-        string output=Path.Combine(data,"transport-network.tsv");
+        Directory.CreateDirectory(data);
         string temp=output+"."+Guid.NewGuid().ToString("N")+".tmp";
         try
         {
             using(var w=new StreamWriter(temp))
             {
-                w.WriteLine(FormattableString.Invariant($"PNTRANS1\t{WorldAudit.Fingerprint(loc)}\t{WorldAudit.Fingerprint(catalog)}\t{(File.Exists(extended)?WorldAudit.Fingerprint(extended):0)}"));
+                w.WriteLine(header);
                 foreach(var (z,h) in graph.Meshes.OrderBy(p=>p.Key))w.WriteLine($"mesh\t{z}\t{h}");
                 foreach(var n in graph.Nodes.Values.OrderBy(n=>n.Id,StringComparer.Ordinal))
                     w.WriteLine(FormattableString.Invariant($"node\t{n.Id}\t{n.Zone}\t{n.Kind}\t{n.Point.X:R}\t{n.Point.Y:R}\t{n.Point.Z:R}"));
@@ -118,9 +144,9 @@ internal static class TransportationBake
         }
         finally{if(File.Exists(temp))File.Delete(temp);}
         var diagnostics=Path.Combine(addon,"diagnostics");Directory.CreateDirectory(diagnostics);
-        File.WriteAllLines(Path.Combine(diagnostics,"transport-audit.tsv"),checks);
+        File.WriteAllLines(Path.Combine(diagnostics,"transport-audit.tsv"),checks.Prepend($"Reused {reused} unchanged zones; rejected rows below refer to rebuilt zones."));
         int attached=locations.Count(p=>graph.Nodes.ContainsKey(p.Id));
-        return $"Transportation graph: {attached}/{locations.Length} locations attached, {graph.Edges.Count} links, {graph.Meshes.Count} meshes. Rejected endpoints: {checks.Count}.";
+        return $"Transportation graph: {attached}/{locations.Length} locations attached, {graph.Edges.Count} links, {graph.Meshes.Count} meshes ({reused} unchanged reused). Rejected endpoints: {checks.Count}.";
     }
     internal static Graph ReadGraph(string path)
     {

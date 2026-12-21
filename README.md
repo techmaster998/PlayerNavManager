@@ -246,3 +246,8 @@ number of gate pairs.
 
 ### Transportation graph (0.3.19 / PlayerNav 0.9.0 experimental)
 Install the matching PlayerNav Feature-Testing version first. Open **Transportation**, select **Load catalog / graph** to search the catalog, or **Build transportation graph** to process existing PNAVs. This independently writes `data/transport-network.tsv` and `diagnostics/transport-audit.tsv`; it does not modify meshes, compression, or the world index. The overview shows endpoint links (not literal terrain paths); gray entries failed or have not yet been validated. Location coordinates from upstream transport tables are candidate arrival positions, not retail NPC confirmations. The game addon verifies its live approach and observed unlocks separately.
+
+Transportation graph builds are incremental when the source catalog and exact
+mesh payload fingerprints are unchanged. **Offline simulator** compares all
+three route policies over the graph with synthetic unlocks and independent gil
+and tab caps; it reports search CPU/wall time separately from preprocessing.
