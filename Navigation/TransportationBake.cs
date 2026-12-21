@@ -42,7 +42,7 @@ internal static class TransportationBake
         var checks=new List<string>();
         string data=Path.Combine(addon,"data");
         string output=Path.Combine(data,"transport-network.tsv");
-        string header=FormattableString.Invariant($"PNTRANS1\t{WorldAudit.Fingerprint(loc)}\t{WorldAudit.Fingerprint(catalog)}\t{(File.Exists(extended)?WorldAudit.Fingerprint(extended):0)}");
+        string header=FormattableString.Invariant($"PNTRANS2\t{WorldAudit.Fingerprint(loc)}\t{WorldAudit.Fingerprint(catalog)}\t{(File.Exists(extended)?WorldAudit.Fingerprint(extended):0)}");
         Graph? previous=null;
         if(File.Exists(output))
         {
@@ -79,10 +79,20 @@ internal static class TransportationBake
             graph.Meshes[z]=hash;
             var regions=WorldAudit.Regions(mesh);var probe=new WorldAudit.GateProbe(mesh,regions,cancel);
             var nodes=new List<(Node Node,GateRouteBuilder.Endpoint Endpoint,bool Source,bool Target)>();
-            void Attach(string id,string kind,Vector3 point,bool source,bool target,Vector2? trigger=null)
+            void Attach(string id,string kind,Vector3 point,bool source,bool target,Vector2? trigger=null,bool serverCandidate=false)
             {
                 cancel.ThrowIfCancellationRequested();
                 var hits=probe.At(point).OrderBy(h=>h.Delta).ToArray();
+                // Older server tables sometimes inverted the vertical sign.
+                // Accept a mirror only if there is exactly one nearby floor
+                // component at this XY and the mirror is an exact match.
+                if(serverCandidate && hits.Length>0 && hits[0].Delta>1.25f &&
+                    hits.All(h=>Math.Abs(h.Height-hits[0].Height)<=.1f&&h.Region==hits[0].Region) &&
+                    Math.Abs(hits[0].Height+point.Z)<=1.25f)
+                {
+                    point.Z=-point.Z;hits=probe.At(point).OrderBy(h=>h.Delta).ToArray();
+                    checks.Add($"{z}\t{id}\tvertical sign corrected; candidate only");
+                }
                 if(hits.Length==0 || hits[0].Delta>1.25f){checks.Add($"{z}\t{id}\tno exact floor");return;}
                 var best=hits[0];
                 // Coincident floors/components must not bridge disconnected regions.
@@ -109,7 +119,7 @@ internal static class TransportationBake
                 var reverse=gates.LastOrDefault(a=>a.From==z&&a.To==g.From&&a.Local.X==g.Arrival.X&&a.Local.Y==g.Arrival.Y);
                 if(reverse!=null)Attach($"g{g.Id}a","entry",reverse.Local,true,false);
             }
-            foreach(var p in locations.Where(p=>p.Zone==z))Attach(p.Id,p.Kind,p.Candidate,true,true);
+            foreach(var p in locations.Where(p=>p.Zone==z))Attach(p.Id,p.Kind,p.Candidate,true,true,serverCandidate:p.Source!="superwarp");
             if(nodes.Count==0)continue;
             var builder=new GateRouteBuilder(mesh,cancel);
             var targets=nodes.Where(n=>n.Target).Select(n=>n.Endpoint).ToArray();
@@ -150,7 +160,7 @@ internal static class TransportationBake
     }
     internal static Graph ReadGraph(string path)
     {
-        using var r=File.OpenText(path);if(r.BaseStream.Length>32*1024*1024||r.ReadLine()?.StartsWith("PNTRANS1\t")!=true)throw new InvalidDataException("Invalid transportation graph.");
+        using var r=File.OpenText(path);if(r.BaseStream.Length>32*1024*1024||r.ReadLine() is not string header||!(header.StartsWith("PNTRANS1\t")||header.StartsWith("PNTRANS2\t")))throw new InvalidDataException("Invalid transportation graph.");
         var g=new Graph(new(),new(),new());
         while(r.ReadLine() is string line)
         {

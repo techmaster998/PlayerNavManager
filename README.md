@@ -251,3 +251,9 @@ Transportation graph builds are incremental when the source catalog and exact
 mesh payload fingerprints are unchanged. **Offline simulator** compares all
 three route policies over the graph with synthetic unlocks and independent gil
 and tab caps; it reports search CPU/wall time separately from preprocessing.
+
+Version 0.3.21 adds a narrowly constrained vertical-sign correction for older
+server-coordinate candidates: only when the authored height fails, a unique
+mesh floor at the same XY matches the opposite sign, and there are no other
+floor components. The live NPC still must be verified. PNTRANS2 invalidates
+older incremental graph builds so rejected candidates are checked again.
