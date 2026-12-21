@@ -1,6 +1,7 @@
 using PlayerNavManager.Navigation;
 using System.Numerics;
 
+if(args is ["--benchmark"]) { PerformanceChecks.Run();return; }
 GeometryProfileChecks.Run();
 WorldAuditChecks.Run();
 CompressionChecks.Run();

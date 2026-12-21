@@ -1,0 +1,18 @@
+name: Manager baseline
+on:
+  push:
+    branches: [performance-audit]
+permissions:
+  contents: read
+jobs:
+  benchmark:
+    runs-on: windows-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '11.0.x'
+          dotnet-quality: preview
+      - run: dotnet run --project Tests/GeometryChecks.csproj -c Release
+      - run: dotnet run --project Tests/GeometryChecks.csproj -c Release --no-build -- --benchmark
