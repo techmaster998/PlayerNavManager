@@ -62,9 +62,15 @@ internal sealed class MainForm : Form
         var mapsTab=new TabPage("Game maps");
         mapsTab.Controls.Add(maps);
         tabs.TabPages.Add(mapsTab);
+        var transport=new TransportationPanel(() => paths.Text, () => panel.Folders.Output);
+        var transportTab=new TabPage("Transportation");transportTab.Controls.Add(transport);tabs.TabPages.Add(transportTab);
         FormClosing += (_, e) =>
         {
             if (e.CloseReason != CloseReason.UserClosing) return;
+            if (transport.Running)
+            {
+                e.Cancel=true;MessageBox.Show(this,"Cancel the transportation build before closing.");return;
+            }
             if (worldPanel.Running)
             {
                 e.Cancel=true;

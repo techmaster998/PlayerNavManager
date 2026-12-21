@@ -3,6 +3,7 @@ using System.Numerics;
 
 GeometryProfileChecks.Run();
 WorldAuditChecks.Run();
+TransportationChecks.Run();
 CompressionChecks.Run();
 GameMapChecks.Run();
 ObjParserChecks.Run();

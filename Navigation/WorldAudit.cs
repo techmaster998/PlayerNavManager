@@ -165,12 +165,12 @@ internal static class WorldAudit
         finally { if(File.Exists(temp)) File.Delete(temp); }
         return $"{passed} / {count} catalog endpoints passed exact-floor checks. {routes} directional static routes generated; {endpointZones} fast endpoint indexes generated for compressed PNAV. Report: {report}";
     }
-    private static long Fingerprint(string path)
+    internal static long Fingerprint(string path)
     {
         using var stream=File.OpenRead(path);
         return Fingerprint(stream);
     }
-    private static long Fingerprint(Stream stream)
+    internal static long Fingerprint(Stream stream)
     {
         long hash=0;
         var buffer=new byte[65536];
@@ -179,7 +179,7 @@ internal static class WorldAudit
             for(int i=0;i<n;i++)hash=(hash*31+buffer[i])%2147483647;
         return hash;
     }
-    private static int[] Regions(Surface mesh)
+    internal static int[] Regions(Surface mesh)
     {
         var ids=Enumerable.Repeat(-1,mesh.Polygons.Length).ToArray();
         for(int i=0;i<ids.Length;i++)
