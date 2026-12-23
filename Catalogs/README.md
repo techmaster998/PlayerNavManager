@@ -25,3 +25,14 @@ The present PNLOC1 catalog is intentionally limited to HP and SG because that is
 - Extend graph baking to attach provider interaction points and model travel edges separately from walking edges.
 - Extend PlayerNav's graph loader and Pareto planner to consume those provider edges while applying character-specific unlocks and resource caps.
 - Keep runtime NPC lookup as a live identity/availability check before interaction; catalog data is route-planning evidence, not proof of presence.
+
+
+## General provider catalog (Manager 0.3.22)
+
+The separate `transport-providers.tsv` file uses the `PNPROV1` header and is intentionally empty until records have grounded source evidence. It is not a replacement for PNLOC1 and is not yet consumed by PlayerNav's runtime planner.
+
+Each provider row has 20 tab-separated fields: `provider_id, type, method, npc_name, npc_id, zone, x, y, z, destination_zone, destination_id, unlock, prerequisite, resource, amount, confidence, evidence_kind, evidence_ref, status, observed_utc`. Blank x/y/z means no coordinate candidate is known; NPC ID -1 means unknown; destination zone -1 means unresolved. A verified record requires confidence >= 0.8 and a trusted/manual evidence reference. A retail NPC snapshot alone cannot establish permanent availability.
+
+`observed-npcs.tsv` uses `PNOBS1` and stores timestamped observations with zone, live entity ID/index, observed name/position, capture source, and evidence reference. Imports are fully validated and atomically appended; duplicate snapshot IDs are rejected. Do not include character names or account identifiers.
+
+Transportation > **Inspect provider catalog** validates and reports the provider count. **Import NPC snapshots** imports a PNOBS1 TSV. These tools do not invent providers, promote candidates, or create graph edges. Provider interaction points and non-walking travel edges remain a later stage after evidence and PlayerNav graph support exist.
