@@ -17,12 +17,6 @@ internal static class TransportationBake
         string dir=Path.Combine(addon,"modules"),loc=catalogFile;
         if(!File.Exists(loc))throw new FileNotFoundException("Manager transportation catalog not found.",loc);
         var locations=TransportationCatalog.Read(loc);
-        // Export the Manager-owned source catalog to PlayerNav atomically.
-        string runtimeCatalog=Path.Combine(dir,"transport-locations.tsv");
-        Directory.CreateDirectory(dir);
-        string catalogTemp=runtimeCatalog+"."+Guid.NewGuid().ToString("N")+".tmp";
-        try { File.Copy(loc,catalogTemp,true); cancel.ThrowIfCancellationRequested(); File.Move(catalogTemp,runtimeCatalog,true); }
-        finally { if(File.Exists(catalogTemp))File.Delete(catalogTemp); }
         var catalog=Path.Combine(dir,"zone_lines.lua");var extended=Path.Combine(dir,"zone_lines_extended.lua");
         var gates=new List<Gate>();
         void ReadGates(string file)
@@ -160,6 +154,11 @@ internal static class TransportationBake
             cancel.ThrowIfCancellationRequested();File.Move(temp,output,true);
         }
         finally{if(File.Exists(temp))File.Delete(temp);}
+        // Publish the exact source catalog only after a complete graph is committed.
+        string runtimeCatalog=Path.Combine(dir,"transport-locations.tsv");
+        string catalogTemp=runtimeCatalog+"."+Guid.NewGuid().ToString("N")+".tmp";
+        try { File.Copy(loc,catalogTemp,true); File.Move(catalogTemp,runtimeCatalog,true); }
+        finally { if(File.Exists(catalogTemp))File.Delete(catalogTemp); }
         var diagnostics=Path.Combine(addon,"diagnostics");Directory.CreateDirectory(diagnostics);
         File.WriteAllLines(Path.Combine(diagnostics,"transport-audit.tsv"),checks.Prepend($"Reused {reused} unchanged zones; rejected rows below refer to rebuilt zones."));
         int attached=locations.Count(p=>graph.Nodes.ContainsKey(p.Id));
