@@ -5,7 +5,7 @@
     <UseWindowsForms>true</UseWindowsForms>
     <ImplicitUsings>enable</ImplicitUsings>
     <Nullable>enable</Nullable>
-    <Version>0.3.21</Version>
+    <Version>0.3.22</Version>
   </PropertyGroup>
   <ItemGroup>
     <Compile Remove="Tests/**/*.cs" />
@@ -13,6 +13,8 @@
     <EmbeddedResource Include="Navigation/MapDats.tsv" LogicalName="MapDats.tsv" />
     <None Update="Windower-LICENSE.txt" CopyToPublishDirectory="PreserveNewest" />
     <None Update="Catalogs/transport-locations.tsv" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="Catalogs/transport-providers.tsv" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="Catalogs/observed-npcs.tsv" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <PackageReference Include="DotRecast.Recast" Version="2026.3.1" />
   </ItemGroup>
 </Project>
