@@ -20,11 +20,13 @@ internal sealed class TransportationPanel : UserControl
         var actions=new FlowLayoutPanel{Dock=DockStyle.Fill};
         var load=new Button{Text="Load Manager catalog / graph",AutoSize=true};
         var import=new Button{Text="Import addon catalog",AutoSize=true};
+        var providers=new Button{Text="Inspect provider catalog",AutoSize=true};
+        var snapshots=new Button{Text="Import NPC snapshots",AutoSize=true};
         var build=new Button{Text="Build transportation graph",AutoSize=true};
         var cancel=new Button{Text="Cancel",AutoSize=true,Enabled=false};
         var simulate=new Button{Text="Offline simulator",AutoSize=true};
         simulate.Click+=(_,_)=>{if(graph==null){status.Text="Load or build the graph first.";return;}using var dialog=new TransportationSimulatorDialog(graph,locations);dialog.ShowDialog(this);};
-        actions.Controls.AddRange([load,import,build,cancel,simulate,zones,search]);rows.Controls.Add(actions,0,0);rows.Controls.Add(status,0,1);
+        actions.Controls.AddRange([load,import,providers,snapshots,build,cancel,simulate,zones,search]);rows.Controls.Add(actions,0,0);rows.Controls.Add(status,0,1);
         var split=new SplitContainer{Dock=DockStyle.Fill,Orientation=Orientation.Vertical};
         split.Panel1.Controls.Add(table);split.Panel2.Controls.Add(map);rows.Controls.Add(split,0,2);
         table.Columns.Add("name","Location");table.Columns.Add("id","ID");table.Columns.Add("status","Mesh status");table.Columns.Add("source","Coordinate source");
@@ -37,6 +39,8 @@ internal sealed class TransportationPanel : UserControl
             zones.SelectedIndex=0;RefreshRows();status.Text=$"{locations.Length} locations; {locations.Count(p=>graph?.Nodes.ContainsKey(p.Id)==true)} attached to mesh.";
         }
         load.Click+=(_,_)=>{try{Reload();}catch(Exception ex){status.Text=ex.Message;}};
+        providers.Click+=(_,_)=>{try{var records=TransportationProviderCatalog.Read(ProviderCatalogPath());status.Text=$"{records.Length} general provider records. Candidate evidence is separate; no provider edges are generated yet.";}catch(Exception ex){status.Text="Provider catalog: "+ex.Message;}};
+        snapshots.Click+=(_,_)=>{using var dialog=new OpenFileDialog{Title="Import observed NPC snapshot",Filter="NPC snapshot (*.tsv)|*.tsv|All files (*.*)|*.*"};if(dialog.ShowDialog(this)!=DialogResult.OK)return;try{int count=TransportationProviderCatalog.ImportSnapshots(dialog.FileName,ObservedNpcPath());status.Text=$"Imported {count} timestamped NPC observations. These do not guarantee permanent spawn availability.";}catch(Exception ex){status.Text="NPC snapshot import failed: "+ex.Message;}};
         import.Click+=(_,_)=>{
             try {
                 string source=Path.Combine(addon(),"modules","transport-locations.tsv");
@@ -67,6 +71,8 @@ internal sealed class TransportationPanel : UserControl
         };
     }
     private static string CatalogPath()=>Path.Combine(AppContext.BaseDirectory,"Catalogs","transport-locations.tsv");
+    private static string ProviderCatalogPath()=>Path.Combine(AppContext.BaseDirectory,"Catalogs","transport-providers.tsv");
+    private static string ObservedNpcPath()=>Path.Combine(AppContext.BaseDirectory,"Catalogs","observed-npcs.tsv");
     private void RefreshRows()
     {
         table.Rows.Clear();
