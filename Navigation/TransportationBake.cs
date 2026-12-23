@@ -12,10 +12,17 @@ internal static class TransportationBake
     internal sealed record Edge(string From,string To,string Kind,double Cost);
     internal sealed record Graph(Dictionary<string,Node> Nodes,List<Edge> Edges,Dictionary<int,long> Meshes);
     private sealed record Gate(int Id,int From,int To,Vector3 Local,Vector2 Trigger,Vector2 Arrival);
-    internal static string Build(string addon,string folder,IProgress<string> progress,CancellationToken cancel)
+    internal static string Build(string addon,string folder,string catalogFile,IProgress<string> progress,CancellationToken cancel)
     {
-        string dir=Path.Combine(addon,"modules"),loc=Path.Combine(dir,"transport-locations.tsv");
+        string dir=Path.Combine(addon,"modules"),loc=catalogFile;
+        if(!File.Exists(loc))throw new FileNotFoundException("Manager transportation catalog not found.",loc);
         var locations=TransportationCatalog.Read(loc);
+        // Export the Manager-owned source catalog to PlayerNav atomically.
+        string runtimeCatalog=Path.Combine(dir,"transport-locations.tsv");
+        Directory.CreateDirectory(dir);
+        string catalogTemp=runtimeCatalog+"."+Guid.NewGuid().ToString("N")+".tmp";
+        try { File.Copy(loc,catalogTemp,true); cancel.ThrowIfCancellationRequested(); File.Move(catalogTemp,runtimeCatalog,true); }
+        finally { if(File.Exists(catalogTemp))File.Delete(catalogTemp); }
         var catalog=Path.Combine(dir,"zone_lines.lua");var extended=Path.Combine(dir,"zone_lines_extended.lua");
         var gates=new List<Gate>();
         void ReadGates(string file)
