@@ -12,7 +12,7 @@
     <EmbeddedResource Include="Navigation/Zones.txt" LogicalName="Zones.txt" />
     <EmbeddedResource Include="Navigation/MapDats.tsv" LogicalName="MapDats.tsv" />
     <None Update="Windower-LICENSE.txt" CopyToPublishDirectory="PreserveNewest" />
-    <Content Include="Catalogs/transport-locations.tsv" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
+    <None Update="Catalogs/transport-locations.tsv" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <PackageReference Include="DotRecast.Recast" Version="2026.3.1" />
   </ItemGroup>
 </Project>
